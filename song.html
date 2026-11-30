@@ -74,7 +74,7 @@ body.focus #pageTitle,body.focus #taskCard,body.focus #protoNote,body.focus #moc
 .seg button{flex:1;font:inherit;font-size:15px;font-weight:800;padding:8px 0;border:2px solid var(--ink-2);border-radius:12px;background:var(--vellum-2);color:var(--ink);cursor:pointer}
 .seg button.on{background:var(--gold-hi);border-color:var(--ink)}
 .seg button:disabled{opacity:.5}
-#bpm{display:none}
+#bpm{flex:none;width:auto;min-width:120px;font-weight:800}
 @media (orientation:portrait){
   /* 直向：一句 2 小節，標題、說明收掉，樂譜＋開始吹奏＋聽示範＋速度擠在同一屏 */
   body{padding:6px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -169,8 +169,7 @@ body.focus #pageTitle,body.focus #taskCard,body.focus #protoNote,body.focus #moc
       <input id="to" type="number" inputmode="numeric" min="1" style="width:70px;font:inherit;font-size:16px;padding:6px;border:2px solid var(--ink-2);border-radius:10px">
       <span id="rangeMax" style="font-size:12px;color:var(--ink-2)"></span></div>
     <div class="row"><label for="bpm">速度</label>
-      <select id="bpm"><option value="100" selected>原速 100%</option><option value="90">原速 90%</option><option value="80">原速 80%</option></select>
-      <div class="seg" id="bpmSeg" role="group" aria-label="速度"><button type="button" data-v="100">100%</button><button type="button" data-v="90">90%</button><button type="button" data-v="80">80%</button></div></div>
+      <select id="bpm" aria-label="速度（原曲的百分比）"><option value="100" selected>原速 100%</option><option value="90">90%</option><option value="80">80%</option><option value="70">70%</option><option value="60">60%</option><option value="50">50%</option></select></div>
     <div class="row"><label for="tol">音準容許</label>
       <select id="tol"><option value="10">±10 音分</option><option value="15">±15 音分</option><option value="25" selected>±25 音分（鬆）</option><option value="40">±40 音分（很鬆）</option></select></div>
     <p class="hint">「聽示範」會用目前選的小節與速度，先 4 拍預備拍再播一遍（合成音，不是真陶笛），樂譜游標會跟著走；示範時麥克風是關的。<br>按「開始吹奏」後先聽 4 拍預備拍，接著照譜吹；休止符就停下來。音準、節拍都對，才算一次「正確」。相同的音連著吹時，請用舌頭輕輕「tu」斷開。建議戴耳機，節拍聲才不會被麥克風收進去。一次最多練 20 小節。</p>
