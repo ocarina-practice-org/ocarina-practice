@@ -129,6 +129,50 @@ function make(svc) {
     },
     load: function () { return wrap(load()); },
 
+    /* ---------- 上課：時段、請假、補課、點名 ---------- */
+    classes: function () {
+      return wrap(Promise.all([all('sessions'), all('leaves'), all('makeups'), all('att'), all('students')]).then(function (r) {
+        var C2 = g.OPClass, now = Date.now(), stu = {}, sess = r[0];
+        r[4].forEach(function (s) { stu[s.id] = { id: s.id, name: s.name, group: s.group }; });
+        var byId = {}; sess.forEach(function (x) { x.atMs = Number(x.atMs); byId[x.id] = x; });
+        var out = sess.map(function (x) {
+          var leaves = r[1].filter(function (l) { return l.session === x.id && stu[l.sid]; }).map(function (l) { return l.sid; });
+          var mk = r[2].filter(function (m) { return m.session === x.id && stu[m.sid]; });
+          var att = {}; r[3].forEach(function (a) { if (a.session === x.id) att[a.sid] = a.st; });
+          var roster = Object.keys(stu).map(function (k) { return stu[k]; }).filter(function (s) { return s.group === x.room; })
+            .sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-Hant'); });
+          return { id: x.id, room: x.room, date: x.date, time: x.time, cls: x.cls || '', leaveHrs: Number(x.leaveHrs) || 24, atMs: x.atMs, label: C2.label(x),
+                   past: x.atMs < now - 3 * 3600000, roster: roster, leaves: leaves.map(function (k) { return stu[k]; }),
+                   makeups: mk.map(function (m) { var f = byId[m['for']]; return { sid: m.sid, name: stu[m.sid].name, group: stu[m.sid].group, from: f ? C2.label(f) + '（' + f.room + '）' : '' }; }),
+                   att: att };
+        }).sort(function (a, b) { return a.atMs - b.atMs; });
+        return { sessions: out, rooms: C2.ROOMS };
+      }));
+    },
+    saveSession: function (o) {
+      var c; try { c = g.OPClass.cleanSession(o); } catch (e) { return Promise.reject(e); }
+      var id = o.id || rid('c');
+      return wrap(sdk.setDoc(sdk.doc(db, 'sessions', id), c)).then(function () { return id; });
+    },
+    deleteSession: function (id) {
+      return wrap(delWhere('leaves', 'session', id).then(function () { return delWhere('makeups', 'session', id); })
+        .then(function () { return delWhere('makeups', 'for', id); }).then(function () { return delWhere('att', 'session', id); })
+        .then(function () { return sdk.deleteDoc(sdk.doc(db, 'sessions', id)); }));
+    },
+    /* map：{ 學生key: 'present' | 'absent' | '' }；空字串＝清除這位的點名紀錄 */
+    saveAttendance: function (sessionId, map) {
+      var p = Promise.resolve();
+      Object.keys(map).forEach(function (sid) {
+        var st = map[sid], ref = sdk.doc(db, 'att', sessionId + '_' + sid);
+        p = p.then(function () {
+          if (!st) return sdk.deleteDoc(ref);
+          if (st !== 'present' && st !== 'absent') throw E('點名狀態不正確');
+          return sdk.setDoc(ref, { sid: sid, session: sessionId, st: st, ts: sdk.serverTimestamp() });
+        });
+      });
+      return wrap(p);
+    },
+
     saveTask: function (t) {
       var c = OPC.cleanTask(t), id = t.id || rid('t');
       var d = { title: c.title, note: c.note, group: c.group, target: c.target, points: c.points, startDate: c.startDate, endDate: c.endDate, notes: c.notes, bpm: c.bpm, song: c.song, from: c.from, to: c.to };

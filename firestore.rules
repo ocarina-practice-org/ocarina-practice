@@ -14,6 +14,11 @@ rules_version = '2';
 //                   同一人同一任務同一天最多 5 筆（id 的最後一碼 k ≤ 5，同一個 id 只能建立一次）；學生只能讀自己的
 //   plays/{id}      每次「有效練習」一筆（吹到至少一半的音，不管有沒有全對）；id＝<學生key>_<任務id>_<第幾天>_<第幾次>，
 //                   只能新增、不能改不能刪，同一人同一任務同一天最多 20 筆；ok＝這次是否全對；學生只能讀自己的
+//   sessions/{id}   上課時段（老師建立）{ room, date, time, cls, leaveHrs(12|24), atMs(開始時間毫秒) }；學生能讀，只有管理者能寫
+//   leaves/{key_時段id}   請假；只能新增／取消自己的、而且是自己分部（＝教室）的時段；要在上課前 leaveHrs 小時之前
+//   makeups/{key_請假的時段id}  補課預約 { sid, for, session, ts }；要先請假；補課時段要在請假那堂課之後 31 天內、上課前 1 小時之前；
+//                   取消同請假截止時間；只能新增／取消自己的
+//   att/{時段id_學生key}  點名 { sid, session, st: present|absent }；只有管理者能寫，學生能讀自己的
 //   adj/{id}        （舊）老師手動加減積分；已不使用，保留資料；學生能讀自己的，只有管理者能寫
 //
 // 學生帳號的 email 是「<key>[-世代]@op-students.example.com」，所以 key 可以從 email 取出，用來限制「只能寫自己的」。
@@ -135,6 +140,60 @@ service cloud.firestore {
 
     // ---- 老師手動加減積分（已不使用）：學生只能讀自己的 ----
     match /adj/{id} {
+      allow get, list: if isStudentAcct() && resource.data.sid == myKey();
+    }
+
+    // ---- 上課：時段（學生只能讀）----
+    match /sessions/{id} {
+      allow get, list: if isStudentAcct();
+    }
+    function sess(id) {
+      return get(/databases/$(database)/documents/sessions/$(id)).data;
+    }
+
+    // ---- 請假：只能新增／取消自己的；id＝<自己的 key>_<時段 id> ----
+    match /leaves/{id} {
+      allow get, list: if isStudentAcct() && resource.data.sid == myKey();
+      allow create: if isStudentAcct()
+        && request.resource.data.keys().hasOnly(['sid', 'session', 'ts'])
+        && request.resource.data.sid == myKey()
+        && request.resource.data.session is string
+        && request.resource.data.session.size() >= 1 && request.resource.data.session.size() <= 40
+        && id == myKey() + '_' + request.resource.data.session
+        && request.resource.data.ts == request.time
+        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.session))
+        && sess(request.resource.data.session).room == myDoc().data.group
+        && request.time.toMillis() <= sess(request.resource.data.session).atMs - sess(request.resource.data.session).leaveHrs * 3600000
+        && myDoc().data.get('uid', null) == request.auth.uid;
+      allow delete: if isStudentAcct() && resource.data.sid == myKey()
+        && request.time.toMillis() <= sess(resource.data.session).atMs - sess(resource.data.session).leaveHrs * 3600000
+        && !exists(/databases/$(database)/documents/makeups/$(id));
+    }
+
+    // ---- 補課預約：id＝<自己的 key>_<請假的時段 id>（一次請假最多一筆補課）----
+    match /makeups/{id} {
+      allow get, list: if isStudentAcct() && resource.data.sid == myKey();
+      allow create: if isStudentAcct()
+        && request.resource.data.keys().hasOnly(['sid', 'for', 'session', 'ts'])
+        && request.resource.data.sid == myKey()
+        && request.resource.data['for'] is string && request.resource.data.session is string
+        && request.resource.data['for'].size() >= 1 && request.resource.data['for'].size() <= 40
+        && request.resource.data.session.size() >= 1 && request.resource.data.session.size() <= 40
+        && id == myKey() + '_' + request.resource.data['for']
+        && request.resource.data.session != request.resource.data['for']
+        && request.resource.data.ts == request.time
+        && exists(/databases/$(database)/documents/leaves/$(id))
+        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.session))
+        && sess(request.resource.data.session).atMs >= sess(request.resource.data['for']).atMs
+        && sess(request.resource.data.session).atMs <= sess(request.resource.data['for']).atMs + 2678400000
+        && request.time.toMillis() < sess(request.resource.data.session).atMs - 3600000
+        && myDoc().data.get('uid', null) == request.auth.uid;
+      allow delete: if isStudentAcct() && resource.data.sid == myKey()
+        && request.time.toMillis() <= sess(resource.data.session).atMs - sess(resource.data.session).leaveHrs * 3600000;
+    }
+
+    // ---- 點名：只有管理者能寫；學生能讀自己的 ----
+    match /att/{id} {
       allow get, list: if isStudentAcct() && resource.data.sid == myKey();
     }
 

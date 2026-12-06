@@ -81,6 +81,52 @@ function make(svc, who) {
     }, function () { return false; });
   }
 
+  /* ---------- 上課：請假、預約補課（規則見 class-core.js 與 firestore.rules） ---------- */
+  var CL = null;   // {sessions, leaves:{sessionId:true}, makeups:{forId:targetId}, att:{sessionId:status}}
+  var emptyQ = { forEach: function () {} };
+  function loadClass() {
+    return sdk.getDocs(sdk.collection(db, 'sessions')).then(function (r0) {
+      return Promise.all([
+        sdk.getDocs(sdk.query(sdk.collection(db, 'leaves'), sdk.where('sid', '==', who.sid))),
+        sdk.getDocs(sdk.query(sdk.collection(db, 'makeups'), sdk.where('sid', '==', who.sid))),
+        sdk.getDocs(sdk.query(sdk.collection(db, 'att'), sdk.where('sid', '==', who.sid))).catch(function () { return emptyQ; })
+      ]).then(function (r) {
+        var sessions = [], leaves = {}, makeups = {}, att = {};
+        r0.forEach(function (d) { var x = d.data(); x.id = d.id; x.atMs = Number(x.atMs); x.leaveHrs = Number(x.leaveHrs) || 24; sessions.push(x); });
+        r[0].forEach(function (d) { leaves[d.data().session] = true; });
+        r[1].forEach(function (d) { makeups[d.data()['for']] = d.data().session; });
+        r[2].forEach(function (d) { att[d.data().session] = d.data().st; });
+        CL = { sessions: sessions, leaves: leaves, makeups: makeups, att: att };
+      });
+    });
+  }
+  function classView() {
+    var C2 = g.OPClass, now = Date.now(), byId = {};
+    CL.sessions.forEach(function (x) { byId[x.id] = x; });
+    function item(x) {
+      var mk = CL.makeups[x.id] ? byId[CL.makeups[x.id]] : null;
+      return { id: x.id, label: C2.label(x), room: x.room, cls: x.cls || '', leaveHrs: x.leaveHrs, atMs: x.atMs,
+               status: mk ? 'makeup' : CL.leaves[x.id] ? 'leave' : 'normal',
+               att: CL.att[x.id] || (mk && CL.att[mk.id] === 'present' ? 'makeup' : CL.leaves[x.id] ? 'leave' : ''),
+               canLeave: C2.canLeave(x, now), makeup: mk ? { id: mk.id, label: C2.label(mk), room: mk.room, cls: mk.cls || '', canCancel: C2.canLeave(mk, now) } : null };
+    }
+    var mine = CL.sessions.filter(function (x) { return x.room === who.group; });
+    var up = mine.filter(function (x) { return x.atMs >= now - 3 * 3600000; }).sort(function (a, b) { return a.atMs - b.atMs; }).map(item);
+    var past = mine.filter(function (x) { return x.atMs < now - 3 * 3600000; }).sort(function (a, b) { return b.atMs - a.atMs; }).slice(0, 3).map(item);
+    /* 我預約了補課、但補課的教室不是我的分校：也要在這裡看得到（上課前 3 小時內還看得到） */
+    var bookedElsewhere = Object.keys(CL.makeups).map(function (k) { return byId[CL.makeups[k]]; })
+      .filter(function (t) { return t && t.room !== who.group && t.atMs >= now - 3 * 3600000; });
+    return { ready: true, room: who.group, rooms: C2.ROOMS, known: C2.ROOMS.indexOf(who.group) >= 0, upcoming: up, past: past, count: mine.length,
+             attended: Object.keys(CL.att).filter(function (k) { return CL.att[k] === 'present'; }).length, bookedElsewhere: bookedElsewhere.length };
+  }
+  function classErr(e) {
+    return isDenied(e) ? E('已經過了截止時間，或資料有變動，請重新整理再試') : E('連不上資料庫，請再試一次');
+  }
+  function classAct(fn) {
+    var run = CL ? Promise.resolve() : loadClass();
+    return run.then(fn).then(function () { return loadClass(); }).then(classView, function (e) { throw e && e.code === 'other' ? e : classErr(e); });
+  }
+
   return {
     me: function () { return load().then(build); },
     practice: function (taskId, pct, ok) {
@@ -101,6 +147,54 @@ function make(svc, who) {
             return { me: me, completed: !!(at && at.done && !(bt && bt.done)), played: played };
           });
         });
+      });
+    },
+    classes: function () {
+      return loadClass().then(classView, function (e) {
+        if (isDenied(e)) return { ready: false };   // 規則還沒發佈：上課功能先不開
+        throw E('連不上資料庫，請檢查網路再試一次', 'net');
+      });
+    },
+    classOptions: function (forId) {
+      var f = CL && CL.sessions.filter(function (x) { return x.id === forId; })[0];
+      if (!f) return [];
+      return g.OPClass.makeupOptions(f, CL.sessions, Date.now()).map(function (t) {
+        return { id: t.id, label: g.OPClass.label(t), room: t.room, cls: t.cls || '' };
+      });
+    },
+    leave: function (sessionId) {
+      return classAct(function () {
+        var x = CL.sessions.filter(function (t) { return t.id === sessionId; })[0];
+        if (!x) throw E('找不到這堂課，請重新整理');
+        if (x.room !== who.group) throw E('這堂課不是你的分校');
+        if (!g.OPClass.canLeave(x, Date.now())) throw E('已經過了請假截止時間（上課前 ' + x.leaveHrs + ' 小時）');
+        if (CL.leaves[sessionId]) throw E('這堂課已經請過假了');
+        return sdk.setDoc(sdk.doc(db, 'leaves', who.sid + '_' + sessionId), { sid: who.sid, session: sessionId, ts: sdk.serverTimestamp() });
+      });
+    },
+    cancelLeave: function (sessionId) {
+      return classAct(function () {
+        var x = CL.sessions.filter(function (t) { return t.id === sessionId; })[0];
+        if (!x || !g.OPClass.canLeave(x, Date.now())) throw E('已經過了截止時間，不能取消請假，請聯絡老師');
+        if (CL.makeups[sessionId]) throw E('已經預約補課了，請先取消補課，再取消請假');
+        return sdk.deleteDoc(sdk.doc(db, 'leaves', who.sid + '_' + sessionId));
+      });
+    },
+    book: function (forId, targetId) {
+      return classAct(function () {
+        var f = CL.sessions.filter(function (t) { return t.id === forId; })[0];
+        if (!f || !CL.leaves[forId]) throw E('請先請假，才能預約補課');
+        if (CL.makeups[forId]) throw E('這次請假已經預約過補課了');
+        var ok = g.OPClass.makeupOptions(f, CL.sessions, Date.now()).filter(function (t) { return t.id === targetId; })[0];
+        if (!ok) throw E('這個時段不能補課（要在請假那堂課之後 ' + g.OPClass.MAKEUP_DAYS + ' 天內，且還沒截止）');
+        return sdk.setDoc(sdk.doc(db, 'makeups', who.sid + '_' + forId), { sid: who.sid, 'for': forId, session: targetId, ts: sdk.serverTimestamp() });
+      });
+    },
+    cancelBook: function (forId) {
+      return classAct(function () {
+        var t = CL.sessions.filter(function (x) { return x.id === CL.makeups[forId]; })[0];
+        if (t && !g.OPClass.canLeave(t, Date.now())) throw E('已經過了取消截止時間，請聯絡老師');
+        return sdk.deleteDoc(sdk.doc(db, 'makeups', who.sid + '_' + forId));
       });
     },
     groups: function () {

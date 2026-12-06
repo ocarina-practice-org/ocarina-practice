@@ -101,7 +101,8 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <script src="pig-songs.js?v=1"></script>
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
-<script src="admin-data.js?v=2"></script>
+<script src="class-core.js?v=1"></script>
+<script src="admin-data.js?v=3"></script>
 <script>
 const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -115,7 +116,7 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
@@ -187,14 +188,59 @@ function viewAdmin(){
     <div class="top"><h1>陶笛回家練習｜老師後台</h1><div><button class="btn small" data-act="reloadAdmin">重新整理</button> <button class="btn small" data-act="adminLogout">登出</button></div></div>
     <p class="sub">今天 ${esc(D.today)}　·　本週 ${esc(shortDate(D.weekStart))} ～ ${esc(shortDate(D.weekEnd))}</p>
     <div class="tabs">
-      ${[['students','學生名單'],['tasks','指派每週任務'],['logs','練習紀錄'],['settings','⚙️ 設定']].map(t => `<button class="chip ${A.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}
+      ${[['students','學生名單'],['tasks','指派每週任務'],['logs','練習紀錄'],['class','📅 上課點名'],['settings','⚙️ 設定']].map(t => `<button class="chip ${A.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}
     </div>
     <div id="adminBody"></div>`;
   const b = document.getElementById('adminBody');
   if (A.tab === 'students') b.innerHTML = adminStudents();
   else if (A.tab === 'tasks') b.innerHTML = adminTasks();
   else if (A.tab === 'settings') b.innerHTML = adminSettings();
+  else if (A.tab === 'class') adminClassView(b);
   else adminLogsView(b);
+}
+
+/* ====================== 上課點名：時段、請假、補課、點名 ====================== */
+function adminClassView(b){
+  if (!A.cls) {
+    b.innerHTML = A.clsErr ? '<div class="err">' + esc(A.clsErr) + '</div><p class="mini">如果是「沒有權限」，請先把最新的 firestore.rules 貼到 Firebase 控制台並發佈。</p>' : '<p class="sub">讀取中…</p>';
+    if (!A.clsErr) AD.classes().then(r => { A.cls = r; A.clsErr = ''; viewAdmin(); }, e => { A.clsErr = e.message; viewAdmin(); });
+    return;
+  }
+  const C = A.cls, up = C.sessions.filter(x => !x.past), past = C.sessions.filter(x => x.past).reverse();
+  const card = x => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
+      <div><b style="font-size:1.1rem">${esc(x.label)}</b>　${esc(x.room)}${x.cls ? '　<span class="mini">' + esc(x.cls) + '</span>' : ''}
+      <div class="mini">本班 ${x.roster.length} 人 · 請假 ${x.leaves.length} · 補課來 ${x.makeups.length} · 請假截止：上課前 ${x.leaveHrs} 小時</div></div>
+      <div style="white-space:nowrap"><button class="btn small green" data-act="attend" data-id="${esc(x.id)}">點名</button> <button class="btn small red" data-act="delSession" data-id="${esc(x.id)}">刪除</button></div></div></div>`;
+  b.innerHTML = `
+    <div class="card"><h2 style="margin-top:0">新增上課時段</h2>
+      <p class="mini">一個時段＝某間教室的某一堂課。學生請假、補課都是從這裡排的時段選。</p>
+      <div class="row2"><div><label>教室</label><select id="cRoom">${C.rooms.map(r => `<option>${esc(r)}</option>`).join('')}</select></div>
+      <div><label>班別／備註（可不填）</label><input id="cCls" maxlength="20" placeholder="例如：兒童班"></div></div>
+      <div class="row3"><div><label>日期</label><input id="cDate" type="date"></div><div><label>時間</label><input id="cTime" type="time" value="14:00"></div>
+      <div><label>請假截止</label><select id="cHrs"><option value="24">上課前 24 小時</option><option value="12">上課前 12 小時</option></select></div></div>
+      ${A.err ? '<div class="err">' + esc(A.err) + '</div>' : ''}
+      <div style="margin-top:12px"><button class="btn green" data-act="addSession">＋ 新增時段</button></div></div>
+    <h2>接下來的上課（${up.length}）</h2>
+    ${up.length ? up.map(card).join('') : '<div class="card mini">還沒有排上課時段。先在上面新增。</div>'}
+    ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}
+    <p class="mini">目前沒有學生名單：「本班」＝分部名稱和教室名稱一樣的學生。學生的分部如果打得不一樣，請用「學生名單」的「合併／改分部名稱」改成正式的教室名稱。</p>`;
+}
+function attendModal(id){
+  const x = A.cls.sessions.find(t => t.id === id); if (!x) return;
+  const onLeave = new Set(x.leaves.map(s => s.id));
+  const regular = x.roster.filter(s => !onLeave.has(s.id));
+  const radio = (sid, v, label, on) => `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;font-weight:700"><input type="radio" name="a_${esc(sid)}" value="${v}" style="width:auto" ${on ? 'checked' : ''}>${label}</label>`;
+  const row = s => `<tr data-sid="${esc(s.id)}"><td><b>${esc(s.name)}</b>${s.group !== x.room ? '<div class="mini">' + esc(s.group) + '</div>' : ''}</td><td>${radio(s.id, 'present', '出席', x.att[s.id] === 'present')}${radio(s.id, 'absent', '缺席', x.att[s.id] === 'absent')}${radio(s.id, '', '未點', !x.att[s.id])}</td></tr>`;
+  const html = `<p class="mini">${esc(x.label)}　${esc(x.room)}</p>
+    <h3 style="margin:8px 0 4px">本班（${regular.length}）</h3>
+    <table class="tbl">${regular.map(row).join('') || '<tr><td class="mini">這間教室還沒有學生</td></tr>'}</table>
+    ${x.leaves.length ? `<h3 style="margin:12px 0 4px">已請假（${x.leaves.length}）</h3><p class="mini">${x.leaves.map(s => esc(s.name)).join('、')}</p>` : ''}
+    ${x.makeups.length ? `<h3 style="margin:12px 0 4px">來補課（${x.makeups.length}）</h3><table class="tbl">${x.makeups.map(m => row({ id: m.sid, name: m.name, group: m.group })).join('')}</table>` : ''}`;
+  modal('點名', html, '儲存點名', async m => {
+    const map = {};
+    m.querySelectorAll('tr[data-sid]').forEach(tr => { const sid = tr.dataset.sid, c = tr.querySelector('input:checked'); map[sid] = c ? c.value : ''; });
+    await AD.saveAttendance(id, map); A.cls = await AD.classes(); viewAdmin(); toast('已儲存點名 ✅', 1800);
+  });
 }
 
 function adminStudents(){
@@ -382,13 +428,24 @@ document.addEventListener('click', async ev => {
       return; }
     case 'adminLogout': try { await AD.signOut(); } catch(e){} A.data = null; A.err = ''; return viewAdminLogin();
     case 'reloadAdmin': A.logs = null; return loadAdmin();
-    case 'tab': A.tab = v; A.err = ''; A.setErr = ''; if (v === 'logs') A.logs = null; return viewAdmin();
+    case 'tab': A.tab = v; A.err = ''; A.setErr = ''; if (v === 'logs') A.logs = null; if (v === 'class') { A.cls = null; A.clsErr = ''; } return viewAdmin();
     case 'filterGroup': A.group = v; return viewAdmin();
     case 'toggleIdle': A.idleOnly = !A.idleOnly; return viewAdmin();
     case 'renameGroup':
       return modal('合併／改分部名稱', '<p class="mini">學生自己填分部，難免有人打成不一樣（例如「鳳山」和「鳳山分校」）。把舊名稱的學生和任務全部改成新名稱。學生用新的或舊的分部名稱都可以登入。</p><label>原本的分部</label><input id="rf" list="groupList"><label>改成</label><input id="rt" list="groupList">', '改名',
         async mm => { const r = await api('renameGroup', { token: A.token, from: mm.querySelector('#rf').value, to: mm.querySelector('#rt').value }); A.group = ''; await loadAdmin(); toast('已更新 ' + r.moved + ' 位學生', 2200); });
     case 'stuMenu': return stuMenu(id);
+    case 'togglePastCls': A.showPastCls = !A.showPastCls; return viewAdmin();
+    case 'attend': return attendModal(id);
+    case 'addSession': {
+      try {
+        await AD.saveSession({ room: document.getElementById('cRoom').value, date: document.getElementById('cDate').value, time: document.getElementById('cTime').value,
+          cls: document.getElementById('cCls').value, leaveHrs: document.getElementById('cHrs').value });
+        A.err = ''; A.cls = await AD.classes(); toast('已新增時段 ✅', 1500);
+      } catch(e){ A.err = e.message; }
+      return viewAdmin(); }
+    case 'delSession': { const x = A.cls.sessions.find(t => t.id === id);
+      return modal('刪除上課時段', '<p>確定刪除「' + esc(x.label) + '　' + esc(x.room) + '」嗎？<br>這個時段的請假、補課預約、點名紀錄都會一起刪除，無法復原。</p>', '確定刪除', async () => { await AD.deleteSession(id); A.cls = await AD.classes(); viewAdmin(); }); }
     case 'newTask': { const ws = A.data.weekStart; A.err = ''; A.edit = { id: '', title: '', note: '', group: '全部', target: 5, points: 0, startDate: ws, endDate: shiftDate(ws, 6), notes: '', bpm: '' }; return viewAdmin(); }
     case 'cancelTask': A.edit = null; A.err = ''; return viewAdmin();
     case 'editTask': { const t = A.data.tasks.find(x => x.id === id); A.err = ''; A.edit = Object.assign({}, t); return viewAdmin(); }

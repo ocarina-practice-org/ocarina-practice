@@ -47,6 +47,28 @@ function allowed(op, col, id, user, db, old, nu, listFilter) {
       && Number.isInteger(nu.day) && nu.day === dayNow() && Number.isInteger(nu.k) && nu.k >= 1 && nu.k <= 5 && Number.isInteger(nu.pct) && nu.pct >= 30 && nu.pct <= 100
       && nu.ts === 'SERVERTS' && id === key + '_' + nu.task + '_' + nu.day + '_' + nu.k && ex(db, 'tasks', nu.task) && !!me && me.uid === user.uid;
   }
+  /* ---- 上課：sessions / leaves / makeups / att（照 firestore.rules）---- */
+  if (col === 'sessions') return isStu(user) && read;
+  if (col === 'att') return isStu(user) && read && (op === 'list' ? (listFilter && listFilter.sid === key) : (old && old.sid === key));
+  if (col === 'leaves' || col === 'makeups') {
+    if (!isStu(user)) return false;
+    if (read) return op === 'list' ? (listFilter && listFilter.sid === key) : (old && old.sid === key);
+    var now = Date.now(), me2 = db.students && db.students[key], S = function (i) { return db.sessions && db.sessions[i]; };
+    function dl(x) { return x.atMs - x.leaveHrs * 3600000; }
+    if (op === 'delete') {
+      if (!old || old.sid !== key || !S(old.session)) return false;
+      if (col === 'leaves') return now <= dl(S(old.session)) && !ex(db, 'makeups', id);
+      return now <= dl(S(old.session));
+    }
+    if (op !== 'create' || !me2 || me2.uid !== user.uid) return false;
+    if (col === 'leaves') {
+      var kl = Object.keys(nu).sort().join(','), sx = S(nu.session);
+      return kl === 'session,sid,ts' && nu.sid === key && !!sx && id === key + '_' + nu.session && nu.ts === 'SERVERTS' && sx.room === me2.group && now <= dl(sx);
+    }
+    var km = Object.keys(nu).sort().join(','), tf = S(nu['for']), tt = S(nu.session);
+    return km === 'for,session,sid,ts' && nu.sid === key && !!tf && !!tt && id === key + '_' + nu['for'] && nu.session !== nu['for'] && nu.ts === 'SERVERTS'
+      && ex(db, 'leaves', id) && tt.atMs >= tf.atMs && tt.atMs <= tf.atMs + 2678400000 && now < tt.atMs - 3600000;
+  }
   return false;
 }
 
