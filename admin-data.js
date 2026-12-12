@@ -157,6 +157,9 @@ function make(svc) {
         return S.keyOf(p.name, p.room).then(function (k) { return sdk.setDoc(sdk.doc(db, 'roster', k), { name: S.clean(p.name), room: p.room, ts: nowIso() }); });
       })).then(function () { return list.length; }));
     },
+    clearRoster: function () {
+      return wrap(all('roster').then(function (a) { return Promise.all(a.map(function (p) { return sdk.deleteDoc(sdk.doc(db, 'roster', p.id)); })); }));
+    },
     deleteRoster: function (id) { return wrap(sdk.deleteDoc(sdk.doc(db, 'roster', id))); },
     saveSession: function (o) {
       var c; try { c = g.OPClass.cleanSession(o); } catch (e) { return Promise.reject(e); }

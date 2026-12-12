@@ -166,7 +166,7 @@ function make(svc, who) {
       return classAct(function () {
         var x = CL.sessions.filter(function (t) { return t.id === sessionId; })[0];
         if (!x) throw E('找不到這堂課，請重新整理');
-        if (x.room !== who.group) throw E('這堂課不是你的分校');
+        if (x.room !== who.group) throw E('這堂課不是你的分部');
         if (!g.OPClass.canLeave(x, Date.now())) throw E('已經過了請假截止時間（上課前 ' + x.leaveHrs + ' 小時）');
         if (CL.leaves[sessionId]) throw E('這堂課已經請過假了');
         return sdk.setDoc(sdk.doc(db, 'leaves', who.sid + '_' + sessionId), { sid: who.sid, session: sessionId, ts: sdk.serverTimestamp() });

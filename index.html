@@ -108,6 +108,10 @@ label{display:block;font-weight:700;margin:12px 0 4px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .toast{width:max-content;max-width:90vw}
 .btn.ghost{background:#fff}
+.mkrooms{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.mkopt{display:flex;gap:10px;align-items:center;font-weight:800;font-size:1.1rem;border:3px solid var(--ink);border-radius:14px;background:#fff;padding:12px 14px;margin:8px 0;cursor:pointer}
+.mkopt input{width:22px;height:22px;flex:none}
+.mkopt:has(input:checked){background:var(--yellow)}
 </style>
 </head>
 <body>
@@ -116,8 +120,8 @@ label{display:block;font-weight:700;margin:12px 0 4px}
 <script src="core.js?v=4"></script>
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
-<script src="class-core.js?v=3"></script>
-<script src="student-data.js?v=3"></script>
+<script src="class-core.js?v=5"></script>
+<script src="student-data.js?v=4"></script>
 <script>
 const { SEMI, NAMES, NUMS, C5, freqOf, centsBetween, detectPitch, Judge, parseNotes } = OPC;
 const $app = document.getElementById('app');
@@ -153,10 +157,10 @@ function confetti(){
     document.body.appendChild(s); setTimeout(() => s.remove(), 3000);
   }
 }
-function modal(title, bodyHtml, okText, onOk){
+function modal(title, bodyHtml, okText, onOk, noText){
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = '<div class="card"><h2 style="margin-top:0">' + esc(title) + '</h2>' + bodyHtml +
-    '<div class="err" style="display:none" id="mErr"></div><div class="row2" style="margin-top:14px"><button class="btn" id="mNo">取消</button><button class="btn green" id="mOk">' + esc(okText) + '</button></div></div>';
+    '<div class="err" style="display:none" id="mErr"></div><div class="row2" style="margin-top:14px"><button class="btn" id="mNo">' + esc(noText || '取消') + '</button><button class="btn green" id="mOk">' + esc(okText) + '</button></div></div>';
   document.body.appendChild(m);
   m.querySelector('#mNo').onclick = () => m.remove();
   m.querySelector('#mOk').onclick = async () => {
@@ -170,7 +174,7 @@ function modal(title, bodyHtml, okText, onOk){
 /* ====================== 學生端 ====================== */
 const AUTH_MSG = {
   badname: '姓名請填 1～16 個字，不要有特殊符號（< > & " \' / \\）',
-  badgroup: '分部請填 1～20 個字（你是哪一間分校），不要有特殊符號',
+  badgroup: '分部請填 1～20 個字（你是哪一個分部），不要有特殊符號',
   weak: '密碼至少要 4 個字',
   noack: '請先勾選最下面的確認',
   dup: '這個「姓名＋分部」已經有人建立過了，請按上面的「登入」。忘記密碼的話，請老師幫你重設。',
@@ -194,8 +198,9 @@ function viewLogin(){
     <div class="card">
       <label>姓名</label>
       <input id="fName" value="${esc(L.name)}" placeholder="例如：王小明" autocomplete="off">
-      <label>分部（你在哪一間分校？）</label>
-      <input id="fGroup" list="groupList" value="${esc(L.group)}" placeholder="例如：鳳山分校" autocomplete="off">
+      <label>分部（你在哪一個分部？）</label>
+      <div class="chips" style="margin-bottom:8px">${['港和分部', '里港分部', '仙境分部'].map(g => `<button type="button" class="chip ${L.group === g ? 'on' : ''}" data-act="pickGroup" data-v="${g}">${g}</button>`).join('')}</div>
+      <input id="fGroup" list="groupList" value="${esc(L.group)}" placeholder="或自己輸入分部" autocomplete="off">
       <label>${cre ? '設定你的密碼（至少 4 個字，自己記好）' : '密碼'}</label>
       <input id="fPw" type="password" value="${esc(L.pw)}" placeholder="${cre ? '自己設一個密碼' : '你的密碼'}" autocomplete="off">
       ${cre ? '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:700"><input id="fAck" type="checkbox" style="width:26px;height:26px;flex:none" ' + (L.ack ? 'checked' : '') + '><span>我已經告訴爸爸媽媽，我要在家用麥克風練習陶笛</span></label><div class="warn">老師重設過密碼的同學，也是選這裡，用<b>同樣的姓名和分部</b>設新密碼，之前的練習紀錄都還在。</div>' : ''}
@@ -222,7 +227,7 @@ async function doLogin(create){
   if (L.busy) return;
   L.err = '';
   if (!L.name) { L.err = '請輸入姓名'; return viewLogin(); }
-  if (!L.group) { L.err = '請填分部（你是哪一間分校）'; return viewLogin(); }
+  if (!L.group) { L.err = '請填分部（你是哪一個分部）'; return viewLogin(); }
   if (!pw) { L.err = '請輸入密碼'; return viewLogin(); }
   L.busy = true; viewLogin();
   try {
@@ -313,7 +318,7 @@ function classCard(x, past){
   let st = '', btn = '';
   const state = (kind, html) => `<div class="state ${kind}">${html}</div>`;
   if (x.status === 'makeup'){
-    st = state('makeup', `<b>✅ 已請假，也約好補課了</b><div>補課：<b>${esc(x.makeup.label)}</b>　${esc(x.makeup.room)}</div>`);
+    st = state('makeup', `<b>✅ 已請假，也約好補課了</b><div>補課：<b>${esc(x.makeup.label)}</b></div><div>${esc(x.makeup.room)}</div>`);
     if (!past && x.makeup.canCancel) btn = `<button class="btn ghost" data-act="ccancelBook" data-id="${esc(x.id)}">取消補課</button>`;
   } else if (x.status === 'leave'){
     st = state('leave', `<b>🙋 已請假</b>${past ? '' : '<div>還沒約補課</div>'}`);
@@ -348,18 +353,26 @@ async function loadClass(){
 async function classDo(fn, okMsg){
   try { S.cls = await fn(); toast(okMsg, 1800); viewStudent(); } catch(e){ toast(e.message, 3200); }
 }
-function bookModal(id){
+function bookModal(id, afterLeave){
   const opts = DATA.classOptions(id);
   if (!opts.length) return toast('目前沒有可以補課的時段，請等老師排課', 3000);
-  let last = '';
-  const list = opts.map(o => {
-    const head = o.room !== last ? `<div class="mini" style="margin-top:10px"><b>${esc(o.room)}</b></div>` : ''; last = o.room;
-    return head + `<label style="display:flex;gap:8px;align-items:center;font-weight:700;margin:6px 0"><input type="radio" name="mk" value="${esc(o.id)}" style="width:auto">${esc(o.label)}${o.cls ? '　<span class="mini">' + esc(o.cls) + '</span>' : ''}</label>`;
-  }).join('');
-  modal('選補課時段', '<p class="mini">請假之後 ' + OPClass.MAKEUP_DAYS + ' 天內，任何一間教室都可以。</p>' + list, '預約補課', async m => {
-    const r = m.querySelector('input[name=mk]:checked'); if (!r) throw new Error('請先選一個時段');
-    S.cls = await DATA.book(id, r.value); toast('已預約補課 ✅', 1800); viewStudent();
-  });
+  const rooms = OPClass.ROOMS.filter(r => opts.some(o => o.room === r)).concat([...new Set(opts.map(o => o.room))].filter(r => OPClass.ROOMS.indexOf(r) < 0));
+  const lists = rooms.map(r => `<div class="mklist" data-room="${esc(r)}" style="display:none">` + opts.filter(o => o.room === r).map(o =>
+    `<label class="mkopt"><input type="radio" name="mk" value="${esc(o.id)}"><span>${esc(o.label)}${o.cls ? '　<span class="mini">' + esc(o.cls) + '</span>' : ''}</span></label>`).join('') + '</div>').join('');
+  modal(afterLeave ? '已請假 ✅　要補課嗎？' : '選補課教室',
+    `<p class="mini">${OPClass.MAKEUP_DAYS} 天內，下面哪一間都可以補。</p><div class="mkrooms">${rooms.map(r => `<button type="button" class="chip" data-room="${esc(r)}">${esc(r)}</button>`).join('')}</div><div id="mkWrap"><p class="mini" id="mkHint">① 先選教室，② 再選日期</p>${lists}</div>`,
+    '預約補課', async m => {
+      const r = m.querySelector('input[name=mk]:checked'); if (!r) throw new Error('請先選教室和日期');
+      S.cls = await DATA.book(id, r.value); toast('已預約補課 ✅', 1800); viewStudent();
+    }, afterLeave ? '稍後再約' : '取消');
+  const m = document.querySelector('.modal:last-of-type'), pick = room => {
+    m.querySelectorAll('.mkrooms .chip').forEach(c => c.classList.toggle('on', c.dataset.room === room));
+    m.querySelectorAll('.mklist').forEach(l => { l.style.display = l.dataset.room === room ? 'block' : 'none'; });
+    m.querySelectorAll('input[name=mk]').forEach(i => { i.checked = false; });
+    m.querySelector('#mkHint').style.display = 'none';
+  };
+  m.querySelectorAll('.mkrooms .chip').forEach(c => { c.onclick = () => pick(c.dataset.room); });
+  if (rooms.length === 1) pick(rooms[0]);
 }
 
 function viewStudent(){
@@ -414,7 +427,7 @@ async function submitPractice(id, pct, ok){
 
 /* ====================== 樂譜練習（song.html，嵌在彈窗裡） ====================== */
 /* 每次改版把這個值改一下：樂譜頁在彈窗的 iframe 裡，加上版本參數才不會讀到手機裡舊的快取 */
-const BUILD = '20261212a';
+const BUILD = '20261212e';
 function openSong(id){
   const m = S.me, t = m.tasks.find(x => x.id === id); if (!t || !t.song) return;
   closeSong();
@@ -656,9 +669,10 @@ document.addEventListener('click', async ev => {
     case 'mic': return openPractice(id);
     case 'song': return openSong(id);
     case 'togglePast': S.showPast = !S.showPast; return viewStudent();
+    case 'pickGroup': readLoginForm(); S.login.group = v; return viewLogin();
     case 'stab': S.tab = v; if (v === 'class') { S.cls = null; viewStudent(); return loadClass(); } return viewStudent();
     case 'cleave': { const x = S.cls.upcoming.find(t => t.id === id); if (!x) return;
-      return modal('請假', `<p>確定要請假嗎？<br><b>${esc(x.label)}</b>（${esc(x.room)}）</p><p class="mini">請假後可以在 ${OPClass.MAKEUP_DAYS} 天內預約補課。</p>`, '確定請假', async () => { S.cls = await DATA.leave(id); toast('已請假，記得預約補課 ✅', 2200); viewStudent(); }); }
+      return modal('請假', `<p>確定要請假嗎？<br><b>${esc(x.label)}</b>（${esc(x.room)}）</p><p class="mini">請假後可以在 ${OPClass.MAKEUP_DAYS} 天內預約補課。</p>`, '確定請假', async () => { S.cls = await DATA.leave(id); viewStudent(); bookModal(id, true); }); }
     case 'ccancelLeave': return modal('取消請假', '<p>確定要取消請假嗎？（就變回要來上課）</p>', '取消請假', async () => { S.cls = await DATA.cancelLeave(id); toast('已取消請假', 1800); viewStudent(); });
     case 'cbook': return bookModal(id);
     case 'ccancelBook': return modal('取消補課', '<p>確定要取消這次補課預約嗎？</p>', '取消補課', async () => { S.cls = await DATA.cancelBook(id); toast('已取消補課', 1800); viewStudent(); });

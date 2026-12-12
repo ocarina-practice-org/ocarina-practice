@@ -115,8 +115,8 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <script src="pig-songs.js?v=1"></script>
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
-<script src="class-core.js?v=3"></script>
-<script src="admin-data.js?v=3"></script>
+<script src="class-core.js?v=5"></script>
+<script src="admin-data.js?v=4"></script>
 <script>
 const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -231,32 +231,69 @@ function adminClassView(b){
       <div class="acts" style="justify-content:space-between"><button class="btn" data-act="attend" data-id="${esc(x.id)}">點名</button><button class="link" data-act="delSession" data-id="${esc(x.id)}">刪除時段</button></div></div>`;
   const open = A.addOpen || !C.sessions.length || A.err;
   b.innerHTML = `
-    <div class="acts"><button class="btn${open ? ' ghost' : ''}" data-act="toggleAdd">${open ? '收起新增表單' : '＋ 新增上課時段'}</button></div>
+    <div class="card"><b>每週六補課場地</b><div class="mini">按一下，排接下來連續 12 週</div>
+      <div class="acts">${CLS_PRESETS.map((p, i) => `<button class="btn" data-act="quickSessions" data-v="${i}">${esc(p.name)}</button>`).join('')}</div>
+      <div style="margin-top:14px"><b>三個分部自己的上課日</b><div class="mini">仙境、港和、里港，到 2027 年底的日期表</div>
+      <div class="acts"><button class="btn" data-act="branchDays">一鍵排好</button></div></div></div>
+    <div class="acts"><button class="btn ghost" data-act="toggleAdd">${open ? '收起' : '＋ 排其他時段'}</button></div>
     ${open ? `<div class="card">
-      <div class="row2"><div><label>教室</label><select id="cRoom">${C.rooms.map(r => `<option ${r === A.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
-      <div><label>班別／備註（可不填）</label><input id="cCls" maxlength="20" placeholder="例如：兒童班"></div></div>
-      <div class="row3"><div><label>日期</label><input id="cDate" type="date"></div><div><label>時間</label><input id="cTime" type="time" value="14:00"></div>
-      <div><label>請假截止</label><select id="cHrs"><option value="24">上課前 24 小時</option><option value="12">上課前 12 小時</option></select></div></div>
+      <div class="row3"><div><label>教室</label><select id="cRoom">${C.rooms.map(r => `<option ${r === A.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+      <div><label>日期</label><input id="cDate" type="date"></div><div><label>開始時間</label><input id="cTime" type="time" value="14:00"></div></div>
+      <details style="margin-top:10px"><summary class="mini" style="cursor:pointer">更多選項（結束時間、重複、請假截止、備註）</summary>
+        <div class="row3"><div><label>結束時間</label><input id="cEnd" type="time"></div>
+        <div><label>每週重複</label><select id="cRep">${[1, 4, 8, 12, 16, 20, 26].map(n => `<option value="${n}">${n === 1 ? '只這一堂' : '連續 ' + n + ' 週'}</option>`).join('')}</select></div>
+        <div><label>請假截止</label><select id="cHrs"><option value="24">前 24 小時</option><option value="12">前 12 小時</option></select></div></div>
+        <label>備註</label><input id="cCls" maxlength="20" placeholder="例如：加課"></details>
       ${A.err ? '<div class="err">' + esc(A.err) + '</div>' : ''}
-      <div style="margin-top:12px"><button class="btn" data-act="addSession">新增</button></div></div>` : ''}
+      <div class="acts"><button class="btn" data-act="addSession">新增</button></div></div>` : ''}
     <div class="tabs">${['', ...C.rooms].map(r => `<button class="chip ${(A.room || '') === r ? 'on' : ''}" data-act="clsRoom" data-v="${esc(r)}">${esc(r || '全部教室')}</button>`).join('')}</div>
     <h2>接下來的上課（${up.length}）</h2>
     ${up.length ? up.map(card).join('') : '<div class="card mini">沒有排上課時段。</div>'}
     ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}
     ${rosterCard(C)}`;
 }
+/* 每週固定的補課場地，按一下就填好教室、時間 */
+const CLS_PRESETS = [
+  { name: '週六 高雄 9:00–10:30', room: '高雄本部-仙境教室', time: '09:00', end: '10:30', hrs: '24', dow: 6 },
+  { name: '週六 屏東 14:30–16:00', room: '屏東本部-尬陶笛教室', time: '14:30', end: '16:00', hrs: '24', dow: 6 }
+];
+/* 各分部每月一次的上課日（老師給的 2026–2027 日期表，都是週六） */
+const BRANCH_DAYS = [
+  { room: '仙境分部', time: '09:00', end: '11:00', dates: ['2027-01-30', '2027-03-06', '2027-04-03', '2027-05-29', '2027-06-05', '2027-07-03', '2027-08-07', '2027-09-04', '2027-10-02', '2027-11-06'] },
+  { room: '港和分部', time: '09:30', end: '11:30', dates: ['2026-12-19', '2027-01-16', '2027-02-20', '2027-03-20', '2027-04-17', '2027-05-15', '2027-06-19', '2027-08-21', '2027-09-18'] },
+  { room: '里港分部', time: '09:30', end: '11:30', dates: ['2027-01-09', '2027-02-13', '2027-03-13', '2027-04-10', '2027-05-08', '2027-06-12', '2027-07-10', '2027-08-14', '2027-09-11'] }
+];
+async function createSessions(list){   /* 已經有的（同教室同日期同時間）略過，回傳新增幾個 */
+  let made = 0;
+  for (const x of list){
+    if (A.cls.sessions.some(t => t.room === x.room && t.date === x.date && t.time === x.time)) continue;
+    await AD.saveSession(x); made++;
+  }
+  return made;
+}
+async function makeSessions(base, d0, n){   /* 從 d0 起每週一堂 */
+  return createSessions(Array.from({ length: n }, (_, i) => Object.assign({}, base, { date: addWeeks(d0, i) })));
+}
+function nextDow(dow){ const d = new Date(Date.now() + 8 * 3600e3); d.setUTCDate(d.getUTCDate() + ((dow - d.getUTCDay() + 7) % 7 || 7)); return d.toISOString().slice(0, 10); }
+function addWeeks(date, n){ const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 7 * n)).toISOString().slice(0, 10); }
 function rosterCard(C){
   const by = {}; C.rooms.forEach(r => by[r] = []); C.roster.forEach(p => (by[p.room] = by[p.room] || []).push(p));
-  const sum = C.rooms.map(r => esc(r.replace(/分校$/, '')) + ' ' + by[r].length).join('　·　');
-  const body = !A.rosterOpen ? '' : `
-    <p class="mini">一行一位：「姓名　教室」，例如「王小明　港和分校」。教室寫「港和」或「港和分部」也可以。已經有的人再貼一次不會重複。</p>
-    <textarea id="rText" rows="6" style="width:100%" placeholder="王小明 港和分校"></textarea>
-    ${A.rosterMsg ? '<div class="state makeup">' + A.rosterMsg + '</div>' : ''}
-    <div class="acts"><button class="btn" data-act="importRoster">匯入名單</button></div>
+  const sum = C.rooms.map(r => esc(r.replace(/分部$/, '').replace(/-.*$/, '')) + ' ' + by[r].length).join('　·　');
+  const open = A.rosterOpen || !C.roster.length;
+  const body = !open ? '' : `
+    <div class="row3" style="margin-top:10px"><div><label>姓名</label><input id="pName" maxlength="16" placeholder="王小明"></div>
+      <div><label>教室</label><select id="pRoom">${C.rooms.slice(0, 3).map(r => `<option>${esc(r)}</option>`).join('')}</select></div>
+      <div style="align-self:end"><button class="btn" data-act="addPerson" style="width:100%">新增</button></div></div>
+    <div class="acts"><label class="btn ghost" style="cursor:pointer">📂 從檔案匯入名單<input id="rFile" type="file" accept=".txt,text/plain" style="display:none"></label>
+      ${C.roster.length ? '<button class="btn ghost" data-act="clearRoster">全部清空</button>' : ''}</div>
+    ${A.rosterMsg ? '<div class="state makeup" style="margin-top:10px">' + A.rosterMsg + '</div>' : ''}
+    <details style="margin-top:10px"><summary class="mini" style="cursor:pointer">或是貼上名單（一行一位：姓名 教室）</summary>
+      <textarea id="rText" rows="5" style="width:100%;margin-top:6px" placeholder="王小明 港和分部"></textarea>
+      <div class="acts"><button class="btn ghost" data-act="importRoster">匯入貼上的名單</button></div></details>
     ${C.rooms.map(r => by[r].length ? `<h3 style="margin:14px 0 4px">${esc(r)}（${by[r].length}）</h3><div class="tags">${by[r].slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')).map(p => `<span class="tag ${p.reg ? 'ok' : ''}">${esc(p.name)} <button class="link" style="padding:0 0 0 4px" data-act="delRoster" data-id="${esc(p.id)}" aria-label="移除 ${esc(p.name)}">✕</button></span>`).join('')}</div>` : '').join('')}
     <p class="mini" style="margin-top:10px">綠色＝已經登入過的學生。✕ 只是從名單移除，不會刪掉學生的帳號和練習紀錄。</p>`;
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><div><b>👥 學員名單（${C.roster.length}）</b><div class="mini">${sum}</div></div>
-    <button class="btn ghost small" data-act="toggleRoster">${A.rosterOpen ? '收起' : '管理名單'}</button></div>${body}
+    <button class="btn ghost small" data-act="toggleRoster">${open ? '收起' : '管理名單'}</button></div>${body}
     <p class="mini" style="margin-bottom:0">點名時，「本班」＝名單上的人＋分部名稱剛好等於教室的已登入學生。</p></div>`;
 }
 function attendModal(id){
@@ -450,6 +487,19 @@ async function copyLast(){
 }
 
 
+document.addEventListener('change', ev => {
+  const f = ev.target && ev.target.id === 'rFile' && ev.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const r = OPClass.parseRoster(String(rd.result || ''));
+    try { if (r.ok.length) await AD.saveRoster(r.ok); A.cls = await AD.classes(); }
+    catch(e){ A.rosterMsg = '匯入失敗：' + esc(e.message); A.rosterOpen = true; return viewAdmin(); }
+    A.rosterOpen = true; A.rosterMsg = '已匯入 ' + r.ok.length + ' 位 ✅' + (r.bad.length ? '<br>這幾行看不懂，沒有匯入：<br>' + r.bad.map(esc).join('<br>') : '');
+    viewAdmin();
+  };
+  rd.readAsText(f, 'utf-8');
+});
+
 /* ====================== 事件 ====================== */
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
@@ -469,7 +519,13 @@ document.addEventListener('click', async ev => {
       return modal('合併／改分部名稱', '<p class="mini">學生自己填分部，難免有人打成不一樣（例如「鳳山」和「鳳山分校」）。把舊名稱的學生和任務全部改成新名稱。學生用新的或舊的分部名稱都可以登入。</p><label>原本的分部</label><input id="rf" list="groupList"><label>改成</label><input id="rt" list="groupList">', '改名',
         async mm => { const r = await api('renameGroup', { token: A.token, from: mm.querySelector('#rf').value, to: mm.querySelector('#rt').value }); A.group = ''; await loadAdmin(); toast('已更新 ' + r.moved + ' 位學生', 2200); });
     case 'stuMenu': return stuMenu(id);
-    case 'toggleRoster': A.rosterOpen = !A.rosterOpen; A.rosterMsg = ''; return viewAdmin();
+    case 'addPerson': {
+      const r = OPClass.parseRoster(document.getElementById('pName').value.trim() + ' ' + document.getElementById('pRoom').value);
+      if (!r.ok.length){ A.rosterMsg = '請填姓名（不要有特殊符號）'; A.rosterOpen = true; return viewAdmin(); }
+      try { await AD.saveRoster(r.ok); A.cls = await AD.classes(); A.rosterMsg = '已新增 ' + esc(r.ok[0].name) + ' ✅'; }
+      catch(e){ A.rosterMsg = '新增失敗：' + esc(e.message); }
+      A.rosterOpen = true; return viewAdmin(); }
+    case 'toggleRoster': A.rosterOpen = !(A.rosterOpen || !A.cls.roster.length); A.rosterMsg = ''; return viewAdmin();
     case 'importRoster': {
       const r = OPClass.parseRoster(document.getElementById('rText').value);
       if (!r.ok.length && !r.bad.length){ A.rosterMsg = '請先貼上名單'; return viewAdmin(); }
@@ -477,17 +533,30 @@ document.addEventListener('click', async ev => {
       catch(e){ A.rosterMsg = '匯入失敗：' + esc(e.message); return viewAdmin(); }
       A.rosterMsg = '已匯入 ' + r.ok.length + ' 位 ✅' + (r.bad.length ? '<br>這幾行看不懂，沒有匯入：<br>' + r.bad.map(esc).join('<br>') : '');
       return viewAdmin(); }
+    case 'clearRoster': return modal('清空學員名單', '<p>把名單上的 ' + A.cls.roster.length + ' 位全部移除嗎？學生的帳號和練習紀錄不會動，之後可以再貼上名單匯入。</p>', '全部清空', async () => { await AD.clearRoster(); A.rosterMsg = ''; A.cls = await AD.classes(); viewAdmin(); });
     case 'delRoster': { const p = A.cls.roster.find(t => t.id === id); if (!p) return;
       return modal('從名單移除', '<p>把 <b>' + esc(p.name) + '</b>（' + esc(p.room) + '）從名單移除嗎？學生的帳號和練習紀錄不會動。</p>', '移除', async () => { await AD.deleteRoster(id); A.cls = await AD.classes(); viewAdmin(); }); }
+    case 'branchDays': { const now = Date.now(), list = [];
+      BRANCH_DAYS.forEach(b => b.dates.forEach(date => { const x = { room: b.room, date, time: b.time, endTime: b.end, cls: '', leaveHrs: 24 }; if (OPClass.atMsOf(date, b.time) > now) list.push(x); }));
+      return modal('排三個分部的上課日', '<p>' + BRANCH_DAYS.map(b => '<b>' + esc(b.room) + '</b> ' + b.time + '–' + b.end + '（' + b.dates.filter(d => OPClass.atMsOf(d, b.time) > now).length + ' 堂）').join('<br>') + '</p><p class="mini">請假截止都是上課前 24 小時；已經排過的日期會略過。</p>', '排好', async () => {
+        try { const made = await createSessions(list); A.cls = await AD.classes(); viewAdmin(); toast(made ? '已新增 ' + made + ' 個時段 ✅' : '這些時段都已經有了', 1800); }
+        catch(e){ A.err = e.message; viewAdmin(); }
+      }); }
+    case 'quickSessions': { const p = CLS_PRESETS[Number(v)], d0 = nextDow(p.dow);
+      return modal('排每週六補課', '<p><b>' + esc(p.room) + '</b><br>' + esc(d0.slice(5).replace('-', '/')) + ' 起，每週六 ' + p.time + '–' + p.end + '，連續 12 週。</p><p class="mini">已經排過的日期會略過。</p>', '排 12 週', async () => {
+        try { const made = await makeSessions({ room: p.room, time: p.time, endTime: p.end, cls: '', leaveHrs: p.hrs }, d0, 12); A.cls = await AD.classes(); viewAdmin(); toast(made ? '已新增 ' + made + ' 個時段 ✅' : '這些時段都已經有了', 1800); }
+        catch(e){ A.err = e.message; viewAdmin(); }
+      }); }
     case 'toggleAdd': A.addOpen = !A.addOpen; A.err = ''; return viewAdmin();
     case 'clsRoom': A.room = v; return viewAdmin();
     case 'togglePastCls': A.showPastCls = !A.showPastCls; return viewAdmin();
     case 'attend': return attendModal(id);
     case 'addSession': {
       try {
-        await AD.saveSession({ room: document.getElementById('cRoom').value, date: document.getElementById('cDate').value, time: document.getElementById('cTime').value,
-          cls: document.getElementById('cCls').value, leaveHrs: document.getElementById('cHrs').value });
-        A.err = ''; A.cls = await AD.classes(); toast('已新增時段 ✅', 1500);
+        const g = i => document.getElementById(i).value, n = Math.max(1, Number(g('cRep')) || 1), d0 = g('cDate');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d0)) throw new Error('請填上課日期');
+        const made = await makeSessions({ room: g('cRoom'), time: g('cTime'), endTime: g('cEnd'), cls: g('cCls'), leaveHrs: g('cHrs') }, d0, n);
+        A.err = ''; A.cls = await AD.classes(); toast(made ? '已新增 ' + made + ' 個時段 ✅' : '這些時段都已經有了', 1800);
       } catch(e){ A.err = e.message; }
       return viewAdmin(); }
     case 'delSession': { const x = A.cls.sessions.find(t => t.id === id);

@@ -7,7 +7,7 @@
    · 取消請假／取消補課：和請假同一個截止時間；已預約補課就不能單獨取消請假 */
 (function (g) {
 'use strict';
-var ROOMS = ['高雄本校', '港和分校', '里港分校', '仙境分校', '屏東分校'];
+var ROOMS = ['港和分部', '里港分部', '仙境分部', '高雄本部-仙境教室', '屏東本部-尬陶笛教室'];
 var HOUR = 3600000, DAY = 86400000, MAKEUP_DAYS = 31, BOOK_CLOSE_HRS = 1;
 
 /* '2026-12-05' + '14:00' → 台北時間的毫秒數 */
@@ -21,7 +21,7 @@ function weekdayOf(date) { var d = String(date).split('-').map(Number); return W
 /* '2026-12-05' '14:00' → '12/5（六） 14:00' */
 function label(s) {
   var d = String(s.date || '').split('-').map(Number);
-  return d[1] + '/' + d[2] + '（' + weekdayOf(s.date) + '） ' + s.time;
+  return d[1] + '/' + d[2] + '（' + weekdayOf(s.date) + '） ' + s.time + (s.endTime ? '–' + s.endTime : '');
 }
 function leaveDeadline(s) { return s.atMs - (Number(s.leaveHrs) || 24) * HOUR; }
 function deadlineLabel(s) {
@@ -40,22 +40,24 @@ function makeupOptions(forSession, sessions, now) {
 /* 清理老師輸入的時段；錯誤丟 Error */
 function cleanSession(o) {
   var room = String(o.room || '').trim(), date = String(o.date || '').trim(), time = String(o.time || '').trim(), cls = String(o.cls || '').trim();
-  var hrs = Number(o.leaveHrs);
+  var hrs = Number(o.leaveHrs), end = String(o.endTime || '').trim();
   if (!room || room.length > 20) throw new Error('請選教室');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('請填上課日期');
   if (!/^\d{2}:\d{2}$/.test(time)) throw new Error('請填上課時間');
   if (hrs !== 12 && hrs !== 24) throw new Error('請假截止請選 12 或 24 小時前');
   if (cls.length > 20 || /[<>&"'\/\\]/.test(cls)) throw new Error('班別／備註最多 20 字，不要有特殊符號');
+  if (end && (!/^\d{2}:\d{2}$/.test(end) || end <= time)) throw new Error('結束時間要比開始時間晚（或留空）');
   var at = atMsOf(date, time);
   if (isNaN(at)) throw new Error('日期或時間格式不對');
-  return { room: room, date: date, time: time, cls: cls, leaveHrs: hrs, atMs: at };
+  return { room: room, date: date, time: time, endTime: end, cls: cls, leaveHrs: hrs, atMs: at };
 }
-/* 教室名稱整理：「港和分部」「港和」都算「港和分校」；對不上回傳 '' */
+/* 教室名稱整理：「港和」「港和分校」「港和教室」都算「港和分部」；「高雄」「高雄本部」算高雄那間、「屏東」「屏東分部」算屏東那間；對不上回傳 '' */
 function roomOf(txt) {
-  var t = String(txt || '').replace(/\s+/g, '').replace(/分部$/, '分校');
+  var t = String(txt || '').replace(/\s+/g, '');
   if (ROOMS.indexOf(t) >= 0) return t;
-  for (var i = 0; i < ROOMS.length; i++) { var base = ROOMS[i].replace(/分校$|本校$/, ''); if (t === base || t === base + '分校' || t === base + '分部') return ROOMS[i]; }
-  return '';
+  var stem = t.replace(/(分校|分部|本校|本部|教室)$/, '');
+  var m = { '港和': ROOMS[0], '里港': ROOMS[1], '仙境': ROOMS[2], '高雄': ROOMS[3], '屏東': ROOMS[4] };
+  return m[stem] || '';
 }
 /* 貼上的名單：每行「姓名 教室」（空白、逗號、Tab 隔開都可以）。回傳 { ok: [{name, room}], bad: ['看不懂的那行'] } */
 function parseRoster(text) {
