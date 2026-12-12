@@ -90,6 +90,20 @@ body{background:#f6f1e6;background-image:none;font-size:16px}
 .tabs .chip.on{background:#2f5f50;color:#fff;border-color:#2f5f50}
 input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 .badge{background:#2f5f50;color:#fff;border:0}
+/* 上課頁：大日期、一眼看得出狀態 */
+.sess-date{font-size:1.35rem;font-weight:800;line-height:1.3}
+.sess-meta{color:#6b5546;margin-top:2px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.tag{border-radius:8px;padding:3px 10px;font-weight:700;font-size:.95rem;background:#f1ece0;color:#4a3426}
+.tag.leave{background:#ffe7b8;color:#6e4a00}
+.tag.makeup{background:#d8ebf5;color:#1f5673}
+.tag.ok{background:#d9efe0;color:#1f5c3c}
+.state{border-radius:10px;padding:10px 12px;margin-top:10px;background:#f1ece0}
+.state.leave{background:#ffe7b8}.state.makeup{background:#d9efe0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.toast{width:max-content;max-width:90vw}
+#app>.top:first-child>div{white-space:nowrap}
+@media (max-width:880px){#app>*:not(.top){margin-left:12px;margin-right:12px}#app>.top:first-child h1{font-size:1.05rem}}
 </style>
 </head>
 <body>
@@ -101,7 +115,7 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <script src="pig-songs.js?v=1"></script>
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
-<script src="class-core.js?v=1"></script>
+<script src="class-core.js?v=3"></script>
 <script src="admin-data.js?v=3"></script>
 <script>
 const $app = document.getElementById('app');
@@ -116,7 +130,7 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
@@ -206,34 +220,54 @@ function adminClassView(b){
     if (!A.clsErr) AD.classes().then(r => { A.cls = r; A.clsErr = ''; viewAdmin(); }, e => { A.clsErr = e.message; viewAdmin(); });
     return;
   }
-  const C = A.cls, up = C.sessions.filter(x => !x.past), past = C.sessions.filter(x => x.past).reverse();
-  const card = x => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
-      <div><b style="font-size:1.1rem">${esc(x.label)}</b>　${esc(x.room)}${x.cls ? '　<span class="mini">' + esc(x.cls) + '</span>' : ''}
-      <div class="mini">本班 ${x.roster.length} 人 · 請假 ${x.leaves.length} · 補課來 ${x.makeups.length} · 請假截止：上課前 ${x.leaveHrs} 小時</div></div>
-      <div style="white-space:nowrap"><button class="btn small green" data-act="attend" data-id="${esc(x.id)}">點名</button> <button class="btn small red" data-act="delSession" data-id="${esc(x.id)}">刪除</button></div></div></div>`;
+  const C = A.cls, mine = C.sessions.filter(x => !A.room || x.room === A.room);
+  const up = mine.filter(x => !x.past), past = mine.filter(x => x.past).reverse();
+  const tag = (kind, label, n) => `<span class="tag ${n ? kind : ''}">${label} ${n}</span>`;
+  const card = x => `<div class="card">
+      <div class="sess-date">${esc(x.label)}</div>
+      <div class="sess-meta"><b>${esc(x.room)}</b>${x.cls ? '　' + esc(x.cls) : ''}</div>
+      <div class="tags">${tag('', '本班', x.roster.length)}${tag('leave', '請假', x.leaves.length)}${tag('makeup', '補課', x.makeups.length)}${Object.values(x.att).some(v => v) ? '<span class="tag ok">已點名</span>' : ''}</div>
+      <div class="mini" style="margin-top:8px">請假截止：${esc(OPClass.deadlineLabel(x))}</div>
+      <div class="acts" style="justify-content:space-between"><button class="btn" data-act="attend" data-id="${esc(x.id)}">點名</button><button class="link" data-act="delSession" data-id="${esc(x.id)}">刪除時段</button></div></div>`;
+  const open = A.addOpen || !C.sessions.length || A.err;
   b.innerHTML = `
-    <div class="card"><h2 style="margin-top:0">新增上課時段</h2>
-      <p class="mini">一個時段＝某間教室的某一堂課。學生請假、補課都是從這裡排的時段選。</p>
-      <div class="row2"><div><label>教室</label><select id="cRoom">${C.rooms.map(r => `<option>${esc(r)}</option>`).join('')}</select></div>
+    <div class="acts"><button class="btn${open ? ' ghost' : ''}" data-act="toggleAdd">${open ? '收起新增表單' : '＋ 新增上課時段'}</button></div>
+    ${open ? `<div class="card">
+      <div class="row2"><div><label>教室</label><select id="cRoom">${C.rooms.map(r => `<option ${r === A.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
       <div><label>班別／備註（可不填）</label><input id="cCls" maxlength="20" placeholder="例如：兒童班"></div></div>
       <div class="row3"><div><label>日期</label><input id="cDate" type="date"></div><div><label>時間</label><input id="cTime" type="time" value="14:00"></div>
       <div><label>請假截止</label><select id="cHrs"><option value="24">上課前 24 小時</option><option value="12">上課前 12 小時</option></select></div></div>
       ${A.err ? '<div class="err">' + esc(A.err) + '</div>' : ''}
-      <div style="margin-top:12px"><button class="btn green" data-act="addSession">＋ 新增時段</button></div></div>
+      <div style="margin-top:12px"><button class="btn" data-act="addSession">新增</button></div></div>` : ''}
+    <div class="tabs">${['', ...C.rooms].map(r => `<button class="chip ${(A.room || '') === r ? 'on' : ''}" data-act="clsRoom" data-v="${esc(r)}">${esc(r || '全部教室')}</button>`).join('')}</div>
     <h2>接下來的上課（${up.length}）</h2>
-    ${up.length ? up.map(card).join('') : '<div class="card mini">還沒有排上課時段。先在上面新增。</div>'}
+    ${up.length ? up.map(card).join('') : '<div class="card mini">沒有排上課時段。</div>'}
     ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}
-    <p class="mini">目前沒有學生名單：「本班」＝分部名稱和教室名稱一樣的學生。學生的分部如果打得不一樣，請用「學生名單」的「合併／改分部名稱」改成正式的教室名稱。</p>`;
+    ${rosterCard(C)}`;
+}
+function rosterCard(C){
+  const by = {}; C.rooms.forEach(r => by[r] = []); C.roster.forEach(p => (by[p.room] = by[p.room] || []).push(p));
+  const sum = C.rooms.map(r => esc(r.replace(/分校$/, '')) + ' ' + by[r].length).join('　·　');
+  const body = !A.rosterOpen ? '' : `
+    <p class="mini">一行一位：「姓名　教室」，例如「王小明　港和分校」。教室寫「港和」或「港和分部」也可以。已經有的人再貼一次不會重複。</p>
+    <textarea id="rText" rows="6" style="width:100%" placeholder="王小明 港和分校"></textarea>
+    ${A.rosterMsg ? '<div class="state makeup">' + A.rosterMsg + '</div>' : ''}
+    <div class="acts"><button class="btn" data-act="importRoster">匯入名單</button></div>
+    ${C.rooms.map(r => by[r].length ? `<h3 style="margin:14px 0 4px">${esc(r)}（${by[r].length}）</h3><div class="tags">${by[r].slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant')).map(p => `<span class="tag ${p.reg ? 'ok' : ''}">${esc(p.name)} <button class="link" style="padding:0 0 0 4px" data-act="delRoster" data-id="${esc(p.id)}" aria-label="移除 ${esc(p.name)}">✕</button></span>`).join('')}</div>` : '').join('')}
+    <p class="mini" style="margin-top:10px">綠色＝已經登入過的學生。✕ 只是從名單移除，不會刪掉學生的帳號和練習紀錄。</p>`;
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><div><b>👥 學員名單（${C.roster.length}）</b><div class="mini">${sum}</div></div>
+    <button class="btn ghost small" data-act="toggleRoster">${A.rosterOpen ? '收起' : '管理名單'}</button></div>${body}
+    <p class="mini" style="margin-bottom:0">點名時，「本班」＝名單上的人＋分部名稱剛好等於教室的已登入學生。</p></div>`;
 }
 function attendModal(id){
   const x = A.cls.sessions.find(t => t.id === id); if (!x) return;
   const onLeave = new Set(x.leaves.map(s => s.id));
   const regular = x.roster.filter(s => !onLeave.has(s.id));
   const radio = (sid, v, label, on) => `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;font-weight:700"><input type="radio" name="a_${esc(sid)}" value="${v}" style="width:auto" ${on ? 'checked' : ''}>${label}</label>`;
-  const row = s => `<tr data-sid="${esc(s.id)}"><td><b>${esc(s.name)}</b>${s.group !== x.room ? '<div class="mini">' + esc(s.group) + '</div>' : ''}</td><td>${radio(s.id, 'present', '出席', x.att[s.id] === 'present')}${radio(s.id, 'absent', '缺席', x.att[s.id] === 'absent')}${radio(s.id, '', '未點', !x.att[s.id])}</td></tr>`;
+  const row = s => `<tr data-sid="${esc(s.id)}"><td><b>${esc(s.name)}</b>${s.group !== x.room ? '<div class="mini">' + esc(s.group) + '</div>' : ''}${s.reg === false ? '<div class="mini">還沒登入</div>' : ''}</td><td>${radio(s.id, 'present', '出席', x.att[s.id] === 'present')}${radio(s.id, 'absent', '缺席', x.att[s.id] === 'absent')}${radio(s.id, '', '未點', !x.att[s.id])}</td></tr>`;
   const html = `<p class="mini">${esc(x.label)}　${esc(x.room)}</p>
     <h3 style="margin:8px 0 4px">本班（${regular.length}）</h3>
-    <table class="tbl">${regular.map(row).join('') || '<tr><td class="mini">這間教室還沒有學生</td></tr>'}</table>
+    <table class="tbl">${regular.map(row).join('') || '<tr><td class="mini">' + (x.roster.length ? '本班這堂課都請假了' : '這間教室還沒有學生') + '</td></tr>'}</table>
     ${x.leaves.length ? `<h3 style="margin:12px 0 4px">已請假（${x.leaves.length}）</h3><p class="mini">${x.leaves.map(s => esc(s.name)).join('、')}</p>` : ''}
     ${x.makeups.length ? `<h3 style="margin:12px 0 4px">來補課（${x.makeups.length}）</h3><table class="tbl">${x.makeups.map(m => row({ id: m.sid, name: m.name, group: m.group })).join('')}</table>` : ''}`;
   modal('點名', html, '儲存點名', async m => {
@@ -427,7 +461,7 @@ document.addEventListener('click', async ev => {
       catch(e){ A.err = e.message; viewAdminLogin(); }
       return; }
     case 'adminLogout': try { await AD.signOut(); } catch(e){} A.data = null; A.err = ''; return viewAdminLogin();
-    case 'reloadAdmin': A.logs = null; return loadAdmin();
+    case 'reloadAdmin': A.logs = null; A.cls = null; A.clsErr = ''; return loadAdmin();
     case 'tab': A.tab = v; A.err = ''; A.setErr = ''; if (v === 'logs') A.logs = null; if (v === 'class') { A.cls = null; A.clsErr = ''; } return viewAdmin();
     case 'filterGroup': A.group = v; return viewAdmin();
     case 'toggleIdle': A.idleOnly = !A.idleOnly; return viewAdmin();
@@ -435,6 +469,18 @@ document.addEventListener('click', async ev => {
       return modal('合併／改分部名稱', '<p class="mini">學生自己填分部，難免有人打成不一樣（例如「鳳山」和「鳳山分校」）。把舊名稱的學生和任務全部改成新名稱。學生用新的或舊的分部名稱都可以登入。</p><label>原本的分部</label><input id="rf" list="groupList"><label>改成</label><input id="rt" list="groupList">', '改名',
         async mm => { const r = await api('renameGroup', { token: A.token, from: mm.querySelector('#rf').value, to: mm.querySelector('#rt').value }); A.group = ''; await loadAdmin(); toast('已更新 ' + r.moved + ' 位學生', 2200); });
     case 'stuMenu': return stuMenu(id);
+    case 'toggleRoster': A.rosterOpen = !A.rosterOpen; A.rosterMsg = ''; return viewAdmin();
+    case 'importRoster': {
+      const r = OPClass.parseRoster(document.getElementById('rText').value);
+      if (!r.ok.length && !r.bad.length){ A.rosterMsg = '請先貼上名單'; return viewAdmin(); }
+      try { if (r.ok.length) await AD.saveRoster(r.ok); A.cls = await AD.classes(); }
+      catch(e){ A.rosterMsg = '匯入失敗：' + esc(e.message); return viewAdmin(); }
+      A.rosterMsg = '已匯入 ' + r.ok.length + ' 位 ✅' + (r.bad.length ? '<br>這幾行看不懂，沒有匯入：<br>' + r.bad.map(esc).join('<br>') : '');
+      return viewAdmin(); }
+    case 'delRoster': { const p = A.cls.roster.find(t => t.id === id); if (!p) return;
+      return modal('從名單移除', '<p>把 <b>' + esc(p.name) + '</b>（' + esc(p.room) + '）從名單移除嗎？學生的帳號和練習紀錄不會動。</p>', '移除', async () => { await AD.deleteRoster(id); A.cls = await AD.classes(); viewAdmin(); }); }
+    case 'toggleAdd': A.addOpen = !A.addOpen; A.err = ''; return viewAdmin();
+    case 'clsRoom': A.room = v; return viewAdmin();
     case 'togglePastCls': A.showPastCls = !A.showPastCls; return viewAdmin();
     case 'attend': return attendModal(id);
     case 'addSession': {

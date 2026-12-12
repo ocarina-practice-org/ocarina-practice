@@ -7,7 +7,7 @@
    · 取消請假／取消補課：和請假同一個截止時間；已預約補課就不能單獨取消請假 */
 (function (g) {
 'use strict';
-var ROOMS = ['高雄本校', '港和分校', '里港分校', '屏東分校'];
+var ROOMS = ['高雄本校', '港和分校', '里港分校', '仙境分校', '屏東分校'];
 var HOUR = 3600000, DAY = 86400000, MAKEUP_DAYS = 31, BOOK_CLOSE_HRS = 1;
 
 /* '2026-12-05' + '14:00' → 台北時間的毫秒數 */
@@ -24,6 +24,11 @@ function label(s) {
   return d[1] + '/' + d[2] + '（' + weekdayOf(s.date) + '） ' + s.time;
 }
 function leaveDeadline(s) { return s.atMs - (Number(s.leaveHrs) || 24) * HOUR; }
+function deadlineLabel(s) {
+  var d = new Date(leaveDeadline(s) + 8 * HOUR), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  var date = d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate());
+  return label({ date: date, time: p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) });
+}
 function canLeave(s, now) { return now <= leaveDeadline(s); }
 function canBook(s, now) { return now < s.atMs - BOOK_CLOSE_HRS * HOUR; }
 /* 補課時段的範圍：請假那堂課開始之後、31 天以內，且還沒到預約截止 */
@@ -45,6 +50,26 @@ function cleanSession(o) {
   if (isNaN(at)) throw new Error('日期或時間格式不對');
   return { room: room, date: date, time: time, cls: cls, leaveHrs: hrs, atMs: at };
 }
-g.OPClass = { ROOMS: ROOMS, MAKEUP_DAYS: MAKEUP_DAYS, atMsOf: atMsOf, weekdayOf: weekdayOf, label: label, leaveDeadline: leaveDeadline,
+/* 教室名稱整理：「港和分部」「港和」都算「港和分校」；對不上回傳 '' */
+function roomOf(txt) {
+  var t = String(txt || '').replace(/\s+/g, '').replace(/分部$/, '分校');
+  if (ROOMS.indexOf(t) >= 0) return t;
+  for (var i = 0; i < ROOMS.length; i++) { var base = ROOMS[i].replace(/分校$|本校$/, ''); if (t === base || t === base + '分校' || t === base + '分部') return ROOMS[i]; }
+  return '';
+}
+/* 貼上的名單：每行「姓名 教室」（空白、逗號、Tab 隔開都可以）。回傳 { ok: [{name, room}], bad: ['看不懂的那行'] } */
+function parseRoster(text) {
+  var ok = [], bad = [], seen = {};
+  String(text || '').split(/\r?\n/).forEach(function (line) {
+    line = line.trim(); if (!line) return;
+    var p = line.split(/[\s,，、\t]+/).filter(Boolean);
+    var name = p[0] || '', room = roomOf(p.slice(1).join(''));
+    if (p.length < 2 || !room || name.length > 16 || /[<>&"'\/\\]/.test(name)) { bad.push(line); return; }
+    var k = name + '|' + room; if (seen[k]) return; seen[k] = 1;
+    ok.push({ name: name, room: room });
+  });
+  return { ok: ok, bad: bad };
+}
+g.OPClass = { roomOf: roomOf, parseRoster: parseRoster, ROOMS: ROOMS, MAKEUP_DAYS: MAKEUP_DAYS, atMsOf: atMsOf, weekdayOf: weekdayOf, label: label, leaveDeadline: leaveDeadline, deadlineLabel: deadlineLabel,
   canLeave: canLeave, canBook: canBook, makeupOptions: makeupOptions, cleanSession: cleanSession };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -131,9 +131,10 @@ function make(svc) {
 
     /* ---------- 上課：時段、請假、補課、點名 ---------- */
     classes: function () {
-      return wrap(Promise.all([all('sessions'), all('leaves'), all('makeups'), all('att'), all('students')]).then(function (r) {
+      return wrap(Promise.all([all('sessions'), all('leaves'), all('makeups'), all('att'), all('students'), all('roster')]).then(function (r) {
         var C2 = g.OPClass, now = Date.now(), stu = {}, sess = r[0];
-        r[4].forEach(function (s) { stu[s.id] = { id: s.id, name: s.name, group: s.group }; });
+        r[4].forEach(function (s) { stu[s.id] = { id: s.id, name: s.name, group: s.group, reg: true }; });
+        r[5].forEach(function (p) { if (!stu[p.id]) stu[p.id] = { id: p.id, name: p.name, group: p.room, reg: false }; });
         var byId = {}; sess.forEach(function (x) { x.atMs = Number(x.atMs); byId[x.id] = x; });
         var out = sess.map(function (x) {
           var leaves = r[1].filter(function (l) { return l.session === x.id && stu[l.sid]; }).map(function (l) { return l.sid; });
@@ -146,9 +147,17 @@ function make(svc) {
                    makeups: mk.map(function (m) { var f = byId[m['for']]; return { sid: m.sid, name: stu[m.sid].name, group: stu[m.sid].group, from: f ? C2.label(f) + '（' + f.room + '）' : '' }; }),
                    att: att };
         }).sort(function (a, b) { return a.atMs - b.atMs; });
-        return { sessions: out, rooms: C2.ROOMS };
+        return { sessions: out, rooms: C2.ROOMS, roster: r[5].map(function (p) { return { id: p.id, name: p.name, room: p.room, reg: !!stu[p.id] && stu[p.id].reg }; }) };
       }));
     },
+    /* 匯入名單：key 和學生登入用的 key 同一套算法（姓名＋教室），所以學生之後註冊會自動對上 */
+    saveRoster: function (list) {
+      var C2 = g.OPClass;
+      return wrap(Promise.all(list.map(function (p) {
+        return S.keyOf(p.name, p.room).then(function (k) { return sdk.setDoc(sdk.doc(db, 'roster', k), { name: S.clean(p.name), room: p.room, ts: nowIso() }); });
+      })).then(function () { return list.length; }));
+    },
+    deleteRoster: function (id) { return wrap(sdk.deleteDoc(sdk.doc(db, 'roster', id))); },
     saveSession: function (o) {
       var c; try { c = g.OPClass.cleanSession(o); } catch (e) { return Promise.reject(e); }
       var id = o.id || rid('c');

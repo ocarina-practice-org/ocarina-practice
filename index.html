@@ -95,6 +95,19 @@ label{display:block;font-weight:700;margin:12px 0 4px}
 .heard{font-weight:900;font-size:1.2rem;text-align:center;min-height:1.8em}
 .pmsg{text-align:center;font-weight:900;min-height:1.6em;margin:4px 0}
 .count{font-size:3rem;text-align:center;font-weight:900;min-height:1.2em}
+/* 上課頁：大日期、一眼看得出狀態 */
+.sess-date{font-size:1.35rem;font-weight:800;line-height:1.3}
+.sess-meta{color:#6b5546;margin-top:2px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.tag{border-radius:8px;padding:3px 10px;font-weight:700;font-size:.95rem;background:#f1ece0;color:#4a3426}
+.tag.leave{background:#ffe7b8;color:#6e4a00}
+.tag.makeup{background:#d8ebf5;color:#1f5673}
+.tag.ok{background:#d9efe0;color:#1f5c3c}
+.state{border-radius:10px;padding:10px 12px;margin-top:10px;background:#f1ece0}
+.state.leave{background:#ffe7b8}.state.makeup{background:#d9efe0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.toast{width:max-content;max-width:90vw}
+.btn.ghost{background:#fff}
 </style>
 </head>
 <body>
@@ -103,7 +116,7 @@ label{display:block;font-weight:700;margin:12px 0 4px}
 <script src="core.js?v=4"></script>
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
-<script src="class-core.js?v=1"></script>
+<script src="class-core.js?v=3"></script>
 <script src="student-data.js?v=3"></script>
 <script>
 const { SEMI, NAMES, NUMS, C5, freqOf, centsBetween, detectPitch, Judge, parseNotes } = OPC;
@@ -298,20 +311,23 @@ function tabBar(){
 }
 function classCard(x, past){
   let st = '', btn = '';
+  const state = (kind, html) => `<div class="state ${kind}">${html}</div>`;
   if (x.status === 'makeup'){
-    st = `<span class="badge">🙋 已請假</span><div style="margin-top:8px"><b>✅ 已預約補課</b><br>${esc(x.makeup.room)}　${esc(x.makeup.label)}</div>`;
-    if (!past && x.makeup.canCancel) btn = `<button class="btn small" data-act="ccancelBook" data-id="${esc(x.id)}">取消補課</button>`;
+    st = state('makeup', `<b>✅ 已請假，也約好補課了</b><div>補課：<b>${esc(x.makeup.label)}</b>　${esc(x.makeup.room)}</div>`);
+    if (!past && x.makeup.canCancel) btn = `<button class="btn ghost" data-act="ccancelBook" data-id="${esc(x.id)}">取消補課</button>`;
   } else if (x.status === 'leave'){
-    st = '<span class="badge">🙋 已請假</span>';
-    if (!past) btn = `<button class="btn green small" data-act="cbook" data-id="${esc(x.id)}">預約補課</button> ` + (x.canLeave ? `<button class="btn small" data-act="ccancelLeave" data-id="${esc(x.id)}">取消請假</button>` : '');
+    st = state('leave', `<b>🙋 已請假</b>${past ? '' : '<div>還沒約補課</div>'}`);
+    if (!past) btn = `<button class="btn" data-act="cbook" data-id="${esc(x.id)}">預約補課</button>` + (x.canLeave ? `<button class="btn ghost" data-act="ccancelLeave" data-id="${esc(x.id)}">取消請假</button>` : '');
   } else if (!past){
-    st = x.canLeave ? '' : `<span class="mini">已超過請假時間（上課前 ${x.leaveHrs} 小時截止）</span>`;
-    if (x.canLeave) btn = `<button class="btn small" data-act="cleave" data-id="${esc(x.id)}">我要請假</button>`;
+    if (x.canLeave){
+      st = `<div class="sess-meta">要請假請在 <b>${esc(OPClass.deadlineLabel(x))}</b> 前</div>`;
+      btn = `<button class="btn ghost" data-act="cleave" data-id="${esc(x.id)}">我要請假</button>`;
+    } else st = state('', '請假時間已過，記得來上課喔');
   }
-  if (past && x.att) st = (st ? st + '　' : '') + `<b>${ATT_TXT[x.att] || ''}</b>`;
-  return `<div class="card"><div class="ttl" style="font-weight:900;font-size:1.2rem">${esc(x.label)}${x.cls ? '　<span class="mini">' + esc(x.cls) + '</span>' : ''}</div>
-    <div class="mini">${esc(x.room)}${past ? '' : '　·　請假請在上課前 ' + x.leaveHrs + ' 小時前'}</div>
-    ${st ? '<div style="margin:8px 0">' + st + '</div>' : ''}${btn ? '<div style="margin-top:8px">' + btn + '</div>' : ''}</div>`;
+  if (past && x.att) st += `<div class="tags"><span class="tag ${x.att === 'absent' ? 'leave' : 'ok'}">${ATT_TXT[x.att] || ''}</span></div>`;
+  return `<div class="card"><div class="sess-date">${esc(x.label)}</div>
+    <div class="sess-meta">${esc(x.room)}${x.cls ? '　' + esc(x.cls) : ''}</div>
+    ${st}${btn ? '<div class="acts">' + btn + '</div>' : ''}</div>`;
 }
 function classHtml(){
   const c = S.cls;
@@ -398,7 +414,7 @@ async function submitPractice(id, pct, ok){
 
 /* ====================== 樂譜練習（song.html，嵌在彈窗裡） ====================== */
 /* 每次改版把這個值改一下：樂譜頁在彈窗的 iframe 裡，加上版本參數才不會讀到手機裡舊的快取 */
-const BUILD = '20261130b';
+const BUILD = '20261212a';
 function openSong(id){
   const m = S.me, t = m.tasks.find(x => x.id === id); if (!t || !t.song) return;
   closeSong();
