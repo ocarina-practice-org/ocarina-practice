@@ -142,7 +142,7 @@ function make(svc) {
           var att = {}; r[3].forEach(function (a) { if (a.session === x.id) att[a.sid] = a.st; });
           var roster = Object.keys(stu).map(function (k) { return stu[k]; }).filter(function (s) { return s.group === x.room; })
             .sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-Hant'); });
-          return { id: x.id, room: x.room, date: x.date, time: x.time, cls: x.cls || '', leaveHrs: Number(x.leaveHrs) || 24, atMs: x.atMs, label: C2.label(x),
+          return { id: x.id, room: x.room, date: x.date, time: x.time, endTime: x.endTime || '', cls: x.cls || '', leaveHrs: Number(x.leaveHrs) || 24, atMs: x.atMs, label: C2.label(x),
                    past: x.atMs < now - 3 * 3600000, roster: roster, leaves: leaves.map(function (k) { return stu[k]; }),
                    makeups: mk.map(function (m) { var f = byId[m['for']]; return { sid: m.sid, name: stu[m.sid].name, group: stu[m.sid].group, from: f ? C2.label(f) + '（' + f.room + '）' : '' }; }),
                    att: att };

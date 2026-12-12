@@ -116,7 +116,7 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
 <script src="class-core.js?v=5"></script>
-<script src="admin-data.js?v=4"></script>
+<script src="admin-data.js?v=5"></script>
 <script>
 const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -130,7 +130,7 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { addOpen: true, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
@@ -231,19 +231,13 @@ function adminClassView(b){
       <div class="acts" style="justify-content:space-between"><button class="btn" data-act="attend" data-id="${esc(x.id)}">點名</button><button class="link" data-act="delSession" data-id="${esc(x.id)}">刪除時段</button></div></div>`;
   const open = A.addOpen || !C.sessions.length || A.err;
   b.innerHTML = `
-    <div class="card"><b>每週六補課場地</b><div class="mini">按一下，排接下來連續 12 週</div>
-      <div class="acts">${CLS_PRESETS.map((p, i) => `<button class="btn" data-act="quickSessions" data-v="${i}">${esc(p.name)}</button>`).join('')}</div>
-      <div style="margin-top:14px"><b>三個分部自己的上課日</b><div class="mini">仙境、港和、里港，到 2027 年底的日期表</div>
-      <div class="acts"><button class="btn" data-act="branchDays">一鍵排好</button></div></div></div>
-    <div class="acts"><button class="btn ghost" data-act="toggleAdd">${open ? '收起' : '＋ 排其他時段'}</button></div>
-    ${open ? `<div class="card">
-      <div class="row3"><div><label>教室</label><select id="cRoom">${C.rooms.map(r => `<option ${r === A.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
-      <div><label>日期</label><input id="cDate" type="date"></div><div><label>開始時間</label><input id="cTime" type="time" value="14:00"></div></div>
-      <details style="margin-top:10px"><summary class="mini" style="cursor:pointer">更多選項（結束時間、重複、請假截止、備註）</summary>
-        <div class="row3"><div><label>結束時間</label><input id="cEnd" type="time"></div>
-        <div><label>每週重複</label><select id="cRep">${[1, 4, 8, 12, 16, 20, 26].map(n => `<option value="${n}">${n === 1 ? '只這一堂' : '連續 ' + n + ' 週'}</option>`).join('')}</select></div>
-        <div><label>請假截止</label><select id="cHrs"><option value="24">前 24 小時</option><option value="12">前 12 小時</option></select></div></div>
-        <label>備註</label><input id="cCls" maxlength="20" placeholder="例如：加課"></details>
+    <div class="acts"><button class="btn${open ? ' ghost' : ''}" data-act="toggleAdd">${open ? '收起' : '＋ 新增時段'}</button><button class="btn ghost" data-act="branchDays">一鍵排三個分部上課日</button></div>
+    ${open ? `<div class="card"><h2 style="margin:0 0 4px">新增時段</h2><div class="mini">補課場地也是從這裡新增，日期、星期、時間都可以自己選。</div>
+      <label>教室</label><select id="cRoom" >${C.rooms.map(r => `<option ${r === A.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+      <div class="row3"><div><label>日期</label><input id="cDate" type="date"></div><div><label>開始</label><input id="cTime" type="time" value="14:00"></div><div><label>結束（可不填）</label><input id="cEnd" type="time"></div></div>
+      <div class="row2"><div><label>重複</label><select id="cRep">${[1, 2, 4, 8, 12, 16, 20, 26].map(n => `<option value="${n}">${n === 1 ? '只這一天' : '每週一次，共 ' + n + ' 次'}</option>`).join('')}</select></div>
+      <div><label>請假截止</label><select id="cHrs"><option value="24">上課前 24 小時</option><option value="12">上課前 12 小時</option></select></div></div>
+      <details style="margin-top:10px"><summary class="mini" style="cursor:pointer">備註（例如：加課）</summary><input id="cCls" maxlength="20" placeholder="可不填"></details>
       ${A.err ? '<div class="err">' + esc(A.err) + '</div>' : ''}
       <div class="acts"><button class="btn" data-act="addSession">新增</button></div></div>` : ''}
     <div class="tabs">${['', ...C.rooms].map(r => `<button class="chip ${(A.room || '') === r ? 'on' : ''}" data-act="clsRoom" data-v="${esc(r)}">${esc(r || '全部教室')}</button>`).join('')}</div>
@@ -252,11 +246,6 @@ function adminClassView(b){
     ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}
     ${rosterCard(C)}`;
 }
-/* 每週固定的補課場地，按一下就填好教室、時間 */
-const CLS_PRESETS = [
-  { name: '週六 高雄 9:00–10:30', room: '高雄本部-仙境教室', time: '09:00', end: '10:30', hrs: '24', dow: 6 },
-  { name: '週六 屏東 14:30–16:00', room: '屏東本部-尬陶笛教室', time: '14:30', end: '16:00', hrs: '24', dow: 6 }
-];
 /* 各分部每月一次的上課日（老師給的 2026–2027 日期表，都是週六） */
 const BRANCH_DAYS = [
   { room: '仙境分部', time: '09:00', end: '11:00', dates: ['2027-01-30', '2027-03-06', '2027-04-03', '2027-05-29', '2027-06-05', '2027-07-03', '2027-08-07', '2027-09-04', '2027-10-02', '2027-11-06'] },
@@ -274,7 +263,6 @@ async function createSessions(list){   /* 已經有的（同教室同日期同�
 async function makeSessions(base, d0, n){   /* 從 d0 起每週一堂 */
   return createSessions(Array.from({ length: n }, (_, i) => Object.assign({}, base, { date: addWeeks(d0, i) })));
 }
-function nextDow(dow){ const d = new Date(Date.now() + 8 * 3600e3); d.setUTCDate(d.getUTCDate() + ((dow - d.getUTCDay() + 7) % 7 || 7)); return d.toISOString().slice(0, 10); }
 function addWeeks(date, n){ const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 7 * n)).toISOString().slice(0, 10); }
 function rosterCard(C){
   const by = {}; C.rooms.forEach(r => by[r] = []); C.roster.forEach(p => (by[p.room] = by[p.room] || []).push(p));
@@ -488,6 +476,11 @@ async function copyLast(){
 
 
 document.addEventListener('change', ev => {
+  if (ev.target && ev.target.id === 'cRoom' && A.cls){
+    const last = A.cls.sessions.filter(x => x.room === ev.target.value).pop();
+    if (last){ document.getElementById('cTime').value = last.time; document.getElementById('cEnd').value = last.endTime || ''; document.getElementById('cHrs').value = String(last.leaveHrs); }
+    return;
+  }
   const f = ev.target && ev.target.id === 'rFile' && ev.target.files[0]; if (!f) return;
   const rd = new FileReader();
   rd.onload = async () => {
@@ -540,11 +533,6 @@ document.addEventListener('click', async ev => {
       BRANCH_DAYS.forEach(b => b.dates.forEach(date => { const x = { room: b.room, date, time: b.time, endTime: b.end, cls: '', leaveHrs: 24 }; if (OPClass.atMsOf(date, b.time) > now) list.push(x); }));
       return modal('排三個分部的上課日', '<p>' + BRANCH_DAYS.map(b => '<b>' + esc(b.room) + '</b> ' + b.time + '–' + b.end + '（' + b.dates.filter(d => OPClass.atMsOf(d, b.time) > now).length + ' 堂）').join('<br>') + '</p><p class="mini">請假截止都是上課前 24 小時；已經排過的日期會略過。</p>', '排好', async () => {
         try { const made = await createSessions(list); A.cls = await AD.classes(); viewAdmin(); toast(made ? '已新增 ' + made + ' 個時段 ✅' : '這些時段都已經有了', 1800); }
-        catch(e){ A.err = e.message; viewAdmin(); }
-      }); }
-    case 'quickSessions': { const p = CLS_PRESETS[Number(v)], d0 = nextDow(p.dow);
-      return modal('排每週六補課', '<p><b>' + esc(p.room) + '</b><br>' + esc(d0.slice(5).replace('-', '/')) + ' 起，每週六 ' + p.time + '–' + p.end + '，連續 12 週。</p><p class="mini">已經排過的日期會略過。</p>', '排 12 週', async () => {
-        try { const made = await makeSessions({ room: p.room, time: p.time, endTime: p.end, cls: '', leaveHrs: p.hrs }, d0, 12); A.cls = await AD.classes(); viewAdmin(); toast(made ? '已新增 ' + made + ' 個時段 ✅' : '這些時段都已經有了', 1800); }
         catch(e){ A.err = e.message; viewAdmin(); }
       }); }
     case 'toggleAdd': A.addOpen = !A.addOpen; A.err = ''; return viewAdmin();
