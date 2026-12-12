@@ -116,7 +116,7 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
 <script src="class-core.js?v=5"></script>
-<script src="admin-data.js?v=5"></script>
+<script src="admin-data.js?v=6"></script>
 <script>
 const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -130,7 +130,7 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { addOpen: true, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { expMonth: '', addOpen: true, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
@@ -244,7 +244,8 @@ function adminClassView(b){
     <h2>接下來的上課（${up.length}）</h2>
     ${up.length ? up.map(card).join('') : '<div class="card mini">沒有排上課時段。</div>'}
     ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}
-    ${rosterCard(C)}`;
+    ${rosterCard(C)}
+    ${exportCard(C)}`;
 }
 /* 各分部每月一次的上課日（老師給的 2026–2027 日期表，都是週六） */
 const BRANCH_DAYS = [
@@ -264,6 +265,35 @@ async function makeSessions(base, d0, n){   /* 從 d0 起每週一堂 */
   return createSessions(Array.from({ length: n }, (_, i) => Object.assign({}, base, { date: addWeeks(d0, i) })));
 }
 function addWeeks(date, n){ const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + 7 * n)).toISOString().slice(0, 10); }
+/* ===== 出席紀錄匯出（CSV，Excel／Google 試算表都能開）===== */
+const ST_TXT = { present: '出席', absent: '缺席' };
+function attendRows(C, month){
+  const now = Date.now(), byId = {}; C.sessions.forEach(x => { byId[x.id] = x; });
+  const rows = [];
+  C.sessions.filter(x => x.atMs <= now && (!month || x.date.slice(0, 7) === month)).forEach(x => {
+    const base = { date: x.date, wd: OPClass.weekdayOf(x.date), time: x.time + (x.endTime ? '–' + x.endTime : ''), room: x.room }, onLeave = new Set(x.leaves.map(s => s.id));
+    x.roster.filter(s => !onLeave.has(s.id)).forEach(s => rows.push(Object.assign({}, base, { name: s.name, group: s.group, st: ST_TXT[x.att[s.id]] || '未點名', note: '' })));
+    x.leaves.forEach(s => {
+      const mk = C.sessions.map(y => ({ y, m: y.makeups.find(m => m.sid === s.id && m.forId === x.id) })).find(o => o.m);
+      rows.push(Object.assign({}, base, { name: s.name, group: s.group, st: x.att[s.id] === 'present' ? '出席' : '請假', note: mk ? '補課：' + mk.y.label + '（' + mk.y.room + '）' : '未補課' }));
+    });
+    x.makeups.forEach(m => rows.push(Object.assign({}, base, { name: m.name, group: m.group, st: x.att[m.sid] === 'present' ? '補課出席' : x.att[m.sid] === 'absent' ? '補課缺席' : '補課未點名', note: '原：' + m.from })));
+  });
+  return rows;
+}
+function csvText(table){ return '\ufeff' + table.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n'); }
+function download(name, text){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function exportCard(C){
+  const months = [...new Set(C.sessions.filter(x => x.atMs <= Date.now()).map(x => x.date.slice(0, 7)))].sort().reverse();
+  const n = attendRows(C, A.expMonth || '').length;
+  return `<div class="card"><b>📥 出席紀錄</b><div class="mini">下載後用 Excel 或 Google 試算表打開。只包含已經上過的課。</div>
+    <label>範圍</label><select id="expMonth"><option value="">全部</option>${months.map(m => `<option value="${m}" ${A.expMonth === m ? 'selected' : ''}>${m.replace('-', ' 年 ')} 月</option>`).join('')}</select>
+    <div class="mini" style="margin-top:6px">${n ? '共 ' + n + ' 筆紀錄' : '這個範圍還沒有上過的課'}</div>
+    <div class="acts"><button class="btn" data-act="expDetail" ${n ? '' : 'disabled'}>每堂明細</button><button class="btn" data-act="expSummary" ${n ? '' : 'disabled'}>每人統計</button></div></div>`;
+}
 function rosterCard(C){
   const by = {}; C.rooms.forEach(r => by[r] = []); C.roster.forEach(p => (by[p.room] = by[p.room] || []).push(p));
   const sum = C.rooms.map(r => esc(r.replace(/分部$/, '').replace(/-.*$/, '')) + ' ' + by[r].length).join('　·　');
@@ -476,6 +506,7 @@ async function copyLast(){
 
 
 document.addEventListener('change', ev => {
+  if (ev.target && ev.target.id === 'expMonth'){ A.expMonth = ev.target.value; return viewAdmin(); }
   if (ev.target && ev.target.id === 'cRoom' && A.cls){
     const last = A.cls.sessions.filter(x => x.room === ev.target.value).pop();
     if (last){ document.getElementById('cTime').value = last.time; document.getElementById('cEnd').value = last.endTime || ''; document.getElementById('cHrs').value = String(last.leaveHrs); }
@@ -512,6 +543,13 @@ document.addEventListener('click', async ev => {
       return modal('合併／改分部名稱', '<p class="mini">學生自己填分部，難免有人打成不一樣（例如「鳳山」和「鳳山分校」）。把舊名稱的學生和任務全部改成新名稱。學生用新的或舊的分部名稱都可以登入。</p><label>原本的分部</label><input id="rf" list="groupList"><label>改成</label><input id="rt" list="groupList">', '改名',
         async mm => { const r = await api('renameGroup', { token: A.token, from: mm.querySelector('#rf').value, to: mm.querySelector('#rt').value }); A.group = ''; await loadAdmin(); toast('已更新 ' + r.moved + ' 位學生', 2200); });
     case 'stuMenu': return stuMenu(id);
+    case 'expDetail': { const rows = attendRows(A.cls, A.expMonth || '');
+      return download('出席明細' + (A.expMonth ? '-' + A.expMonth : '') + '.csv', csvText([['日期', '星期', '時間', '教室', '姓名', '分部', '狀態', '備註']].concat(rows.map(r => [r.date, r.wd, r.time, r.room, r.name, r.group, r.st, r.note])))); }
+    case 'expSummary': { const rows = attendRows(A.cls, A.expMonth || ''), per = {};
+      rows.forEach(r => { const k = r.name + '|' + r.group, p = per[k] = per[k] || { name: r.name, group: r.group, 出席: 0, 補課出席: 0, 缺席: 0, 請假: 0, 未補課: 0, 未點名: 0 };
+        if (r.st === '出席') p.出席++; else if (r.st === '補課出席') p.補課出席++; else if (r.st === '缺席' || r.st === '補課缺席') p.缺席++; else if (r.st === '請假'){ p.請假++; if (r.note === '未補課') p.未補課++; } else p.未點名++; });
+      const list = Object.values(per).sort((a, b) => a.group.localeCompare(b.group, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'));
+      return download('出席統計' + (A.expMonth ? '-' + A.expMonth : '') + '.csv', csvText([['姓名', '分部', '出席', '補課出席', '缺席', '請假', '請假未補課', '未點名']].concat(list.map(p => [p.name, p.group, p.出席, p.補課出席, p.缺席, p.請假, p.未補課, p.未點名])))); }
     case 'addPerson': {
       const r = OPClass.parseRoster(document.getElementById('pName').value.trim() + ' ' + document.getElementById('pRoom').value);
       if (!r.ok.length){ A.rosterMsg = '請填姓名（不要有特殊符號）'; A.rosterOpen = true; return viewAdmin(); }

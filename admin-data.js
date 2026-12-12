@@ -144,7 +144,7 @@ function make(svc) {
             .sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-Hant'); });
           return { id: x.id, room: x.room, date: x.date, time: x.time, endTime: x.endTime || '', cls: x.cls || '', leaveHrs: Number(x.leaveHrs) || 24, atMs: x.atMs, label: C2.label(x),
                    past: x.atMs < now - 3 * 3600000, roster: roster, leaves: leaves.map(function (k) { return stu[k]; }),
-                   makeups: mk.map(function (m) { var f = byId[m['for']]; return { sid: m.sid, name: stu[m.sid].name, group: stu[m.sid].group, from: f ? C2.label(f) + '（' + f.room + '）' : '' }; }),
+                   makeups: mk.map(function (m) { var f = byId[m['for']]; return { sid: m.sid, forId: m['for'], name: stu[m.sid].name, group: stu[m.sid].group, from: f ? C2.label(f) + '（' + f.room + '）' : '' }; }),
                    att: att };
         }).sort(function (a, b) { return a.atMs - b.atMs; });
         return { sessions: out, rooms: C2.ROOMS, roster: r[5].map(function (p) { return { id: p.id, name: p.name, room: p.room, reg: !!stu[p.id] && stu[p.id].reg }; }) };
