@@ -228,7 +228,7 @@ function adminClassView(b){
       <div class="sess-meta"><b>${esc(x.room)}</b>${x.cls ? '　' + esc(x.cls) : ''}</div>
       <div class="tags">${tag('', '本班', x.roster.length)}${tag('leave', '請假', x.leaves.length)}${tag('makeup', '補課', x.makeups.length)}${Object.values(x.att).some(v => v) ? '<span class="tag ok">已點名</span>' : ''}</div>
       <div class="mini" style="margin-top:8px">請假截止：${esc(OPClass.deadlineLabel(x))}</div>
-      <div class="acts" style="justify-content:space-between"><button class="btn" data-act="attend" data-id="${esc(x.id)}">點名</button><button class="link" data-act="delSession" data-id="${esc(x.id)}">刪除時段</button></div></div>`;
+      <div class="acts" style="justify-content:space-between">${/本部/.test(x.room) && !x.makeups.length ? '<span class="mini">常態課程，有人補課才點名</span>' : `<button class="btn" data-act="attend" data-id="${esc(x.id)}">點名</button>`}<button class="link" data-act="delSession" data-id="${esc(x.id)}">刪除時段</button></div></div>`;
   const open = A.addOpen || !C.sessions.length || A.err;
   b.innerHTML = `
     <div class="acts"><button class="btn${open ? ' ghost' : ''}" data-act="toggleAdd">${open ? '收起' : '＋ 新增時段'}</button><button class="btn ghost" data-act="branchDays">一鍵排三個分部上課日</button></div>
@@ -320,10 +320,11 @@ function attendModal(id){
   const regular = x.roster.filter(s => !onLeave.has(s.id));
   const radio = (sid, v, label, on) => `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:10px;font-weight:700"><input type="radio" name="a_${esc(sid)}" value="${v}" style="width:auto" ${on ? 'checked' : ''}>${label}</label>`;
   const row = s => `<tr data-sid="${esc(s.id)}"><td><b>${esc(s.name)}</b>${s.group !== x.room ? '<div class="mini">' + esc(s.group) + '</div>' : ''}${s.reg === false ? '<div class="mini">還沒登入</div>' : ''}</td><td>${radio(s.id, 'present', '出席', x.att[s.id] === 'present')}${radio(s.id, 'absent', '缺席', x.att[s.id] === 'absent')}${radio(s.id, '', '未點', !x.att[s.id])}</td></tr>`;
-  const html = `<p class="mini">${esc(x.label)}　${esc(x.room)}</p>
-    <h3 style="margin:8px 0 4px">本班（${regular.length}）</h3>
-    <table class="tbl">${regular.map(row).join('') || '<tr><td class="mini">' + (x.roster.length ? '本班這堂課都請假了' : '這間教室還沒有學生') + '</td></tr>'}</table>
-    ${x.leaves.length ? `<h3 style="margin:12px 0 4px">已請假（${x.leaves.length}）</h3><p class="mini">${x.leaves.map(s => esc(s.name)).join('、')}</p>` : ''}
+  const hq = /本部/.test(x.room);
+  const html = `<p class="mini">${esc(x.label)}　${esc(x.room)}${hq ? '（常態課程，只列補課的人）' : ''}</p>
+    ${hq ? '' : `<h3 style="margin:8px 0 4px">本班（${regular.length}）</h3>
+    <table class="tbl">${regular.map(row).join('') || '<tr><td class="mini">' + (x.roster.length ? '本班這堂課都請假了' : '這間教室還沒有學生') + '</td></tr>'}</table>`}
+    ${x.leaves.length && !hq ? `<h3 style="margin:12px 0 4px">已請假（${x.leaves.length}）</h3><p class="mini">${x.leaves.map(s => esc(s.name)).join('、')}</p>` : ''}
     ${x.makeups.length ? `<h3 style="margin:12px 0 4px">來補課（${x.makeups.length}）</h3><table class="tbl">${x.makeups.map(m => row({ id: m.sid, name: m.name, group: m.group })).join('')}</table>` : ''}`;
   modal('點名', html, '儲存點名', async m => {
     const map = {};
