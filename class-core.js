@@ -8,6 +8,7 @@
 (function (g) {
 'use strict';
 var ROOMS = ['港和分部', '里港分部', '仙境分部', '高雄本部-仙境教室', '屏東本部-尬陶笛教室'];
+var MAKEUP_ROOMS = [ROOMS[3], ROOMS[4]];
 var HOUR = 3600000, DAY = 86400000, MAKEUP_DAYS = 31, BOOK_CLOSE_HRS = 1;
 
 /* '2026-12-05' + '14:00' → 台北時間的毫秒數 */
@@ -34,7 +35,7 @@ function canBook(s, now) { return now < s.atMs - BOOK_CLOSE_HRS * HOUR; }
 /* 補課時段的範圍：請假那堂課開始之後、31 天以內，且還沒到預約截止 */
 function makeupOptions(forSession, sessions, now) {
   return sessions.filter(function (t) {
-    return t.id !== forSession.id && t.atMs >= forSession.atMs && t.atMs <= forSession.atMs + MAKEUP_DAYS * DAY && canBook(t, now);
+    return MAKEUP_ROOMS.indexOf(t.room) >= 0 && t.id !== forSession.id && t.atMs >= forSession.atMs && t.atMs <= forSession.atMs + MAKEUP_DAYS * DAY && canBook(t, now);
   }).sort(function (a, b) { return a.atMs - b.atMs; });
 }
 /* 清理老師輸入的時段；錯誤丟 Error */
@@ -72,6 +73,6 @@ function parseRoster(text) {
   });
   return { ok: ok, bad: bad };
 }
-g.OPClass = { roomOf: roomOf, parseRoster: parseRoster, ROOMS: ROOMS, MAKEUP_DAYS: MAKEUP_DAYS, atMsOf: atMsOf, weekdayOf: weekdayOf, label: label, leaveDeadline: leaveDeadline, deadlineLabel: deadlineLabel,
+g.OPClass = { roomOf: roomOf, parseRoster: parseRoster, ROOMS: ROOMS, MAKEUP_ROOMS: MAKEUP_ROOMS, MAKEUP_DAYS: MAKEUP_DAYS, atMsOf: atMsOf, weekdayOf: weekdayOf, label: label, leaveDeadline: leaveDeadline, deadlineLabel: deadlineLabel,
   canLeave: canLeave, canBook: canBook, makeupOptions: makeupOptions, cleanSession: cleanSession };
 })(typeof window !== 'undefined' ? window : globalThis);
