@@ -125,7 +125,7 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
 <script src="class-core.js?v=6"></script>
-<script src="admin-data.js?v=6"></script>
+<script src="admin-data.js?v=7"></script>
 <script>
 const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -226,7 +226,7 @@ function viewAdmin(){
 function adminClassView(b){
   if (!A.cls) {
     b.innerHTML = A.clsErr ? '<div class="err">' + esc(A.clsErr) + '</div><p class="mini">如果是「沒有權限」，請先把最新的 firestore.rules 貼到 Firebase 控制台並發佈。</p>' : '<p class="sub">讀取中…</p>';
-    if (!A.clsErr) AD.classes().then(r => { A.cls = r; A.clsErr = ''; viewAdmin(); syncSheet(true); }, e => { A.clsErr = e.message; viewAdmin(); });
+    if (!A.clsErr) AD.classes().then(async r => { A.cls = r; A.clsErr = ''; await loadHook(); viewAdmin(); syncSheet(true); }, e => { A.clsErr = e.message; viewAdmin(); });
     return;
   }
   const C = A.cls, mine = C.sessions.filter(x => !A.room || x.room === A.room);
@@ -416,7 +416,7 @@ function matrix(C, room){
   });
   return { head, rows };
 }
-function hookCfg(){ try { return { url: localStorage.getItem('op_sheet_hook') || '', token: localStorage.getItem('op_sheet_token') || '' }; } catch(e){ return { url: '', token: '' }; } }
+function hookCfg(){ return A.hook || { url: '', token: '', sheetUrl: '' }; }
 function pad(rows){ const n = Math.max(1, ...rows.map(r => r.length)); return rows.map(r => r.concat(Array(n - r.length).fill(''))); }
 async function syncSheet(silent){
   const h = hookCfg(); if (!h.url || !A.cls) return false;
@@ -430,7 +430,14 @@ async function syncSheet(silent){
     return true;
   } catch(e){ if (!silent) toast('同步失敗：' + e.message, 3200); return false; }
 }
-function sheetUrl(){ try { return localStorage.getItem('op_sheet_url') || ''; } catch(e){ return ''; } }
+function sheetUrl(){ return hookCfg().sheetUrl || ''; }
+async function loadHook(){
+  try {
+    let h = await AD.loadHook();
+    if (!h.url) { try { const u = localStorage.getItem('op_sheet_hook'); if (u) { h = { url: u, token: localStorage.getItem('op_sheet_token') || '', sheetUrl: localStorage.getItem('op_sheet_url') || '' }; await AD.saveHook(h); } } catch(e){} }
+    A.hook = h;
+  } catch(e){ A.hook = A.hook || { url: '', token: '', sheetUrl: '' }; }
+}
 function summaryCard(C){
   const rooms = C.rooms.slice(0, 3).filter(r => C.sessions.some(x => x.room === r));
   if (!rooms.length) return '<p class="mini">還沒有排課。</p>';
@@ -708,14 +715,14 @@ document.addEventListener('click', async ev => {
       catch(e){ toast('儲存失敗：' + e.message, 3200); }
       return; }
     case 'syncNow': return syncSheet(false);
-    case 'setHook': return modal('設定自動同步到 Google 試算表', '<p class="mini">照《試算表自動同步-設定步驟》做完，把得到的「網頁應用程式網址」和你設的暗號貼在下面。只存在這台電腦的瀏覽器裡。</p><label>網頁應用程式網址</label><input id="hkUrl" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(hookCfg().url) + '"><label>暗號</label><input id="hkTok" value="' + esc(hookCfg().token) + '">', '儲存並測試', async m => {
+    case 'setHook': return modal('設定自動同步到 Google 試算表', '<p class="mini">照《試算表自動同步-設定步驟》做完，把得到的「網頁應用程式網址」和你設的暗號貼在下面。存起來之後，所有老師登入後台都共用，不用每台電腦再設定。</p><label>網頁應用程式網址</label><input id="hkUrl" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(hookCfg().url) + '"><label>暗號</label><input id="hkTok" value="' + esc(hookCfg().token) + '">', '儲存並測試', async m => {
       const u = m.querySelector('#hkUrl').value.trim(), t = m.querySelector('#hkTok').value.trim();
       if (u && !/^https:\/\/script\.google\.com\//.test(u)) throw new Error('網址要是 script.google.com 開頭');
-      try { localStorage.setItem('op_sheet_hook', u); localStorage.setItem('op_sheet_token', t); } catch(e){}
+      A.hook = Object.assign({}, hookCfg(), { url: u, token: t }); await AD.saveHook(A.hook);
       viewAdmin(); if (u) await syncSheet(false); });
     case 'openSheet': { const u = sheetUrl(); if (u) return window.open(u, '_blank'); }
-    case 'setSheet': return modal('試算表連結', '<p class="mini">先在 Google 試算表建一份空白表，按右上「共用」複製連結，貼在下面。只存在這台電腦的瀏覽器裡。</p><input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." value="' + esc(sheetUrl()) + '">', '儲存', async m => {
-      const u = m.querySelector('#shUrl').value.trim(); if (u && !/^https:\/\/docs\.google\.com\/spreadsheets\//.test(u)) throw new Error('請貼 Google 試算表的連結'); try { localStorage.setItem('op_sheet_url', u); } catch(e){} viewAdmin(); });
+    case 'setSheet': return modal('試算表連結', '<p class="mini">先在 Google 試算表建一份空白表，按右上「共用」複製連結，貼在下面。存起來之後所有老師共用。</p><input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." value="' + esc(sheetUrl()) + '">', '儲存', async m => {
+      const u = m.querySelector('#shUrl').value.trim(); if (u && !/^https:\/\/docs\.google\.com\/spreadsheets\//.test(u)) throw new Error('請貼 Google 試算表的連結'); A.hook = Object.assign({}, hookCfg(), { sheetUrl: u }); await AD.saveHook(A.hook); viewAdmin(); });
     case 'sumRoom': A.sumRoom = v; return viewAdmin();
     case 'copyMatrix': { const M = matrix(A.cls, A.sumRoom || A.cls.rooms[0]); return copyTable([M.head].concat(M.rows)); }
     case 'csvMatrix': { const M = matrix(A.cls, A.sumRoom || A.cls.rooms[0]); return download('出缺席總表-' + (A.sumRoom || A.cls.rooms[0]) + '.csv', csvText([M.head].concat(M.rows))); }

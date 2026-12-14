@@ -19,6 +19,7 @@ rules_version = '2';
 //   makeups/{key_請假的時段id}  補課預約 { sid, for, session, ts }；要先請假；補課只能選高雄本部-仙境教室或屏東本部-尬陶笛教室，要在請假那堂課之後 31 天內、上課前 1 小時之前；
 //                   取消同請假截止時間；只能新增／取消自己的
 //   att/{時段id_學生key}  點名 { sid, session, st: present|absent }；只有管理者能寫，學生能讀自己的
+//   adminconf/sheet  試算表自動同步設定 { url, token, sheetUrl }；沒有專屬規則，只有管理者（最下面的萬用規則）讀寫得到，學生讀不到
 //   adj/{id}        （舊）老師手動加減積分；已不使用，保留資料；學生能讀自己的，只有管理者能寫
 //
 // 學生帳號的 email 是「<key>[-世代]@op-students.example.com」，所以 key 可以從 email 取出，用來限制「只能寫自己的」。

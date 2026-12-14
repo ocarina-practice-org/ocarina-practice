@@ -161,6 +161,13 @@ function make(svc) {
       return wrap(all('roster').then(function (a) { return Promise.all(a.map(function (p) { return sdk.deleteDoc(sdk.doc(db, 'roster', p.id)); })); }));
     },
     deleteRoster: function (id) { return wrap(sdk.deleteDoc(sdk.doc(db, 'roster', id))); },
+    /* 試算表同步設定：存在 adminconf/sheet（只有老師帳號讀寫得到，學生讀不到），所有老師登入後台都共用 */
+    loadHook: function () {
+      return wrap(sdk.getDoc(sdk.doc(db, 'adminconf', 'sheet')).then(function (d) { var x = d.exists() ? d.data() : {}; return { url: x.url || '', token: x.token || '', sheetUrl: x.sheetUrl || '' }; }));
+    },
+    saveHook: function (o) {
+      return wrap(sdk.setDoc(sdk.doc(db, 'adminconf', 'sheet'), { url: String(o.url || ''), token: String(o.token || ''), sheetUrl: String(o.sheetUrl || ''), ts: nowIso() }));
+    },
     saveSession: function (o) {
       var c; try { c = g.OPClass.cleanSession(o); } catch (e) { return Promise.reject(e); }
       var id = o.id || rid('c');
