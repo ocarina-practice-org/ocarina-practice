@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>陶笛回家練習</title>
+<title>樂團課後練習</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -191,7 +191,7 @@ const authMsg = e => (e && e.code === 'config' && e.message && e.message.length 
 function viewLogin(){
   const L = S.login, cre = L.mode === 'create';
   $app.innerHTML = `
-    <h1>🎵 陶笛回家練習</h1>
+    <h1>🎵 樂團課後練習</h1>
     <p class="sub">登入後，用麥克風吹給我聽，練習就算數！</p>
     ${S.cfgErr ? '<div class="warn">⚠️ ' + esc(S.cfgErr) + '</div>' : ''}
     <div class="tabs"><button class="chip ${!cre ? 'on' : ''}" data-act="setMode" data-v="login">登入</button><button class="chip ${cre ? 'on' : ''}" data-act="setMode" data-v="create">第一次來（建立帳號）</button></div>
