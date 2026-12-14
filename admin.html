@@ -48,6 +48,7 @@ label{display:block;font-weight:700;margin:12px 0 4px}
 .tbl th,.tbl td{border-bottom:2px solid var(--grey);padding:8px 6px;text-align:left;vertical-align:middle}
 .tbl th{font-weight:900;background:#fbf0d3}
 .scroll{overflow-x:auto}
+.secbtn{width:100%;display:flex;justify-content:space-between;align-items:center;font:inherit;font-weight:800;font-size:1.05rem;background:none;border:0;padding:4px 0;cursor:pointer;color:var(--ink);text-align:left}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}
 .cal .wk{text-align:center;font-weight:800;font-size:.85rem;color:#8a7260}
 .cal-d{position:relative;font:inherit;font-weight:700;border:2px solid #e3d9c6;border-radius:12px;background:#fff;padding:8px 0 14px;cursor:pointer;color:#4a3426;min-height:46px}
@@ -138,7 +139,7 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { expMonth: '', addOpen: false, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { expMonth: '', addOpen: false, secs: {}, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
@@ -237,10 +238,13 @@ function adminClassView(b){
       <div class="tags">${tag('', '本班', x.roster.length)}${tag('leave', '請假', x.leaves.length)}${tag('makeup', '補課', x.makeups.length)}${Object.values(x.att).some(v => v) ? '<span class="tag ok">已點名</span>' : ''}</div>
       <div class="mini" style="margin-top:8px">請假截止：${esc(OPClass.deadlineLabel(x))}</div>
       <div class="acts" style="justify-content:space-between">${/本部/.test(x.room) && !x.makeups.length ? '<span class="mini">常態課程，有人補課才點名</span>' : `<button class="btn" data-act="attend" data-id="${esc(x.id)}">點名</button>`}<button class="link" data-act="delSession" data-id="${esc(x.id)}">刪除時段</button></div></div>`;
-  const open = A.addOpen || !C.sessions.length || A.err;
-  b.innerHTML = `
-    <div class="acts"><button class="btn${open ? ' ghost' : ''}" data-act="toggleAdd">${open ? '收起' : '＋ 新增時段'}</button><button class="btn ghost" data-act="branchDays">一鍵排三個分部上課日</button></div>
-    ${open ? `<div class="card"><h2 style="margin:0 0 4px">新增時段</h2><div class="mini">補課場地也是從這裡新增，日期、星期、時間都可以自己選。</div>
+  const sec = (k, title, html) => `<div class="card sec"><button class="secbtn" data-act="toggleSec" data-v="${k}"><span>${title}</span><span>${A.secs[k] ? '▲' : '▼'}</span></button>${A.secs[k] ? '<div style="margin-top:10px">' + html + '</div>' : ''}</div>`;
+  const listHtml = `<div class="tabs">${['', ...C.rooms].map(r => `<button class="chip ${(A.room || '') === r ? 'on' : ''}" data-act="clsRoom" data-v="${esc(r)}">${esc(r || '全部教室')}</button>`).join('')}</div>
+    <h3 style="margin:8px 0">接下來 ${up.length} 堂</h3>
+    ${up.length ? up.map(card).join('') : '<div class="mini">沒有排上課時段。</div>'}
+    ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}`;
+  const addHtml = `<div class="acts"><button class="btn ghost" data-act="branchDays">一鍵排三個分部上課日</button></div>
+    ${true ? `<div class="card"><h2 style="margin:0 0 4px">新增時段</h2><div class="mini">補課場地也是從這裡新增，日期、星期、時間都可以自己選。</div>
       <label>教室</label><select id="cRoom" >${C.rooms.map(r => `<option ${r === A.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
       <div class="row3"><div><label>日期</label><input id="cDate" type="date"></div><div><label>開始</label><input id="cTime" type="time" value="14:00"></div><div><label>結束（可不填）</label><input id="cEnd" type="time"></div></div>
       <div class="row2"><div><label>重複</label><select id="cRep">${[1, 2, 4, 8, 12, 16, 20, 26].map(n => `<option value="${n}">${n === 1 ? '只這一天' : '每週一次，共 ' + n + ' 次'}</option>`).join('')}</select></div>
@@ -248,15 +252,16 @@ function adminClassView(b){
       <details style="margin-top:10px"><summary class="mini" style="cursor:pointer">備註（例如：加課）</summary><input id="cCls" maxlength="20" placeholder="可不填"></details>
       ${A.err ? '<div class="err">' + esc(A.err) + '</div>' : ''}
       <div class="acts"><button class="btn" data-act="addSession">新增</button></div></div>` : ''}
-    ${calCard(C)}
+    <details style="margin-top:12px"><summary class="mini" style="cursor:pointer;font-weight:800">所有時段列表（刪除時段在這裡）</summary>${listHtml}</details>`;
+  b.innerHTML = `
+    ${dayNav(C)}
+    ${A.secs.cal ? calCard(C) : ''}
     ${dayPanel(C)}
-    ${summaryCard(C)}
-    <div class="tabs">${['', ...C.rooms].map(r => `<button class="chip ${(A.room || '') === r ? 'on' : ''}" data-act="clsRoom" data-v="${esc(r)}">${esc(r || '全部教室')}</button>`).join('')}</div>
-    <h2>所有時段（接下來 ${up.length} 堂）</h2>
-    ${up.length ? up.map(card).join('') : '<div class="card mini">沒有排上課時段。</div>'}
-    ${past.length ? `<button class="link" data-act="togglePastCls">${A.showPastCls ? '▼ 收起' : '▶ 看已經上過的課'}（${past.length}）</button>${A.showPastCls ? past.map(card).join('') : ''}` : ''}
-    ${rosterCard(C)}
-    ${exportCard(C)}`;
+    <div class="mini" style="margin:14px 0 6px">其他功能</div>
+    ${sec('sum', '📊 出缺席總表（誰缺課、誰在哪裡補課）', summaryCard(C))}
+    ${sec('add', '＋ 新增上課時段', addHtml)}
+    ${sec('roster', '👥 學員名單', rosterCard(C))}
+    ${sec('exp', '📥 下載出席紀錄', exportCard(C))}`;
 }
 /* 各分部每月一次的上課日（老師給的 2026–2027 日期表，都是週六） */
 const BRANCH_DAYS = [
@@ -328,20 +333,34 @@ function rosterCard(C){
 const ROOM_COLOR = { '港和分部': '#2b8a3e', '里港分部': '#d9480f', '仙境分部': '#7048e8', '高雄本部-仙境教室': '#1971c2', '屏東本部-尬陶笛教室': '#c2255c' };
 function todayStr(){ return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
 function pad2(n){ return (n < 10 ? '0' : '') + n; }
+function curDay(C){
+  if (A.day) return A.day;
+  const t = todayStr(), ds = C.sessions.map(x => x.date);
+  return ds.includes(t) ? t : (ds.filter(d => d > t).sort()[0] || ds.sort().pop() || t);
+}
+function dayNav(C){
+  const day = curDay(C), t = todayStr(), ds = [...new Set(C.sessions.map(x => x.date))].sort();
+  const prev = ds.filter(d => d < day).pop(), next = ds.find(d => d > day);
+  const fmt = d => d.slice(5).replace('-', '/') + '（' + OPClass.weekdayOf(d) + '）';
+  return `<div class="card" style="padding:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <button class="btn ghost small" data-act="calDay" data-v="${prev || ''}" ${prev ? '' : 'disabled'}>◀ 上一堂</button>
+    <div style="text-align:center"><b style="font-size:1.25rem">${fmt(day)}</b><div class="mini">${day === t ? '今天' : day > t ? '之後的課' : '已上過'}</div></div>
+    <button class="btn ghost small" data-act="calDay" data-v="${next || ''}" ${next ? '' : 'disabled'}>下一堂 ▶</button></div>
+    <div class="acts" style="margin-top:8px"><button class="btn small ghost" data-act="toggleSec" data-v="cal">📅 ${A.secs.cal ? '收起月曆' : '用月曆選日期'}</button>${day !== t ? '<button class="btn small ghost" data-act="calToday">回到今天／下一堂</button>' : ''}</div></div>`;
+}
 function calCard(C){
-  const today = todayStr(), ym = A.calMonth || (A.day || today).slice(0, 7), [y, m] = ym.split('-').map(Number);
+  const today = todayStr(), ym = A.calMonth || curDay(C).slice(0, 7), [y, m] = ym.split('-').map(Number);
   const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const by = {}; C.sessions.forEach(x => { (by[x.date] = by[x.date] || []).push(x); });
   const nm = n => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1); };
   let cells = '<span></span>'.repeat(lead);
   for (let d = 1; d <= dim; d++){
     const ds = ym + '-' + pad2(d), L = by[ds] || [];
-    cells += `<button class="cal-d ${L.length ? 'has' : ''} ${ds === today ? 'today' : ''} ${ds === A.day ? 'sel' : ''}" data-act="calDay" data-v="${ds}">${d}${L.length ? '<i>' + L.map(x => '<b style="background:' + (ROOM_COLOR[x.room] || '#555') + '"></b>').join('') + '</i>' : ''}</button>`;
+    cells += `<button class="cal-d ${L.length ? 'has' : ''} ${ds === today ? 'today' : ''} ${ds === curDay(C) ? 'sel' : ''}" data-act="calDay" data-v="${ds}">${d}${L.length ? '<i>' + L.map(x => '<b style="background:' + (ROOM_COLOR[x.room] || '#555') + '"></b>').join('') + '</i>' : ''}</button>`;
   }
   const legend = C.rooms.map(r => '<span class="mini"><b style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + ROOM_COLOR[r] + '"></b> ' + esc(r) + '</span>').join('　');
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="btn ghost small" data-act="calMonth" data-v="${nm(-1)}">◀</button><b>${y} 年 ${m} 月</b><button class="btn ghost small" data-act="calMonth" data-v="${nm(1)}">▶</button></div>
     <div class="cal">${['日', '一', '二', '三', '四', '五', '六'].map(w => '<span class="wk">' + w + '</span>').join('')}${cells}</div>
-    <div class="acts"><button class="btn small" data-act="calDay" data-v="${today}">今天</button><button class="btn ghost small" data-act="calNext">下一個上課日</button></div>
     <div style="margin-top:6px;line-height:1.8">${legend}</div></div>`;
 }
 const ST_LABEL = { present: '出席', absent: '缺席' };
@@ -360,9 +379,9 @@ function attCount(x){
   return `出席 ${p}　缺席 ${a}　未點 ${ids.length - p - a}${x.leaves.length ? '　請假 ' + x.leaves.length : ''}`;
 }
 function dayPanel(C){
-  const day = A.day || todayStr(), list = C.sessions.filter(x => x.date === day);
-  const head = `<h2 style="margin-bottom:4px">${day.slice(5).replace('-', '/')}（${OPClass.weekdayOf(day)}）的課</h2>`;
-  if (!list.length) return `<div class="card">${head}<p class="mini">這天沒有排課。點上面日曆有圓點的日子，或按「下一個上課日」。</p></div>`;
+  const day = curDay(C), list = C.sessions.filter(x => x.date === day);
+  const head = '';
+  if (!list.length) return `<div class="card"><p class="mini">這天沒有排課。用上面的「上一堂／下一堂」或月曆選日期。</p></div>`;
   return head + list.map(x => `<div class="card" data-sess="${esc(x.id)}"><div class="sess-date">${esc(x.label)}</div><div class="sess-meta"><b>${esc(x.room)}</b>${x.cls ? '　' + esc(x.cls) : ''}</div>
     <div class="state makeup" style="margin:6px 0">${attCount(x)}</div>${attBody(x)}
     <div class="acts"><button class="btn" data-act="saveAtt" data-id="${esc(x.id)}">儲存點名</button></div></div>`).join('');
@@ -399,18 +418,19 @@ function matrix(C, room){
   });
   return { head, rows };
 }
+function sheetUrl(){ try { return localStorage.getItem('op_sheet_url') || ''; } catch(e){ return ''; } }
 function summaryCard(C){
   const rooms = C.rooms.slice(0, 3).filter(r => C.sessions.some(x => x.room === r));
-  if (!rooms.length) return '';
-  const room = rooms.includes(A.sumRoom) ? A.sumRoom : rooms[0], M = matrix(C, room), W = weekRows(C);
-  const cell = c => /✓|^出/.test(String(c)) && String(c).length === 1 ? '<span class="ok">✓</span>' : c === '✗' ? '<span class="no">✗</span>' : /^假/.test(String(c)) ? '<span class="lv">' + esc(c) + '</span>' : esc(c);
-  return `<div class="card"><b>📊 出缺席總表</b><div class="mini">✓ 出席　✗ 缺席　假→場地日期＝請假並約了補課（補課後 ✓／✗）。複製後到 Google 試算表貼上，就能用雲端編輯。</div>
+  if (!rooms.length) return '<p class="mini">還沒有排課。</p>';
+  const room = rooms.includes(A.sumRoom) ? A.sumRoom : rooms[0], W = weekRows(C), now = Date.now();
+  const abs = W.filter(r => r[6] === '缺席').length, lv = W.filter(r => r[6] === '請假').length, pend = W.filter(r => r[7] === '還沒約補課');
+  const url = sheetUrl();
+  return `<p style="margin:0 0 8px"><b>缺席 ${abs} 人次　請假 ${lv} 人次　還沒約補課 ${pend.length} 人次</b></p>
+    ${pend.length ? '<div class="mini" style="margin-bottom:8px">請假但還沒約補課：<br>' + pend.slice(0, 8).map(r => esc(r[0].slice(5).replace('-', '/') + ' ' + shortRoom(r[3]) + ' ' + r[4])).join('<br>') + (pend.length > 8 ? '<br>…還有 ' + (pend.length - 8) + ' 位' : '') + '</div>' : ''}
+    <div class="mini">想看完整表格：按「複製」，到 Google 試算表貼上，就能自己排版、分享、雲端編輯。</div>
     <div class="tabs">${rooms.map(r => `<button class="chip ${r === room ? 'on' : ''}" data-act="sumRoom" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
-    <div class="scroll"><table class="tbl sum"><tr>${M.head.map(h => '<th>' + esc(h) + '</th>').join('')}</tr>${M.rows.map(r => '<tr>' + r.map(cell).map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') || '<tr><td class="mini">這個教室還沒有名單</td></tr>'}</table></div>
-    <div class="acts"><button class="btn small" data-act="copyMatrix">複製這張表</button><button class="btn ghost small" data-act="csvMatrix">下載 CSV</button></div>
-    <h3 style="margin:16px 0 4px">每週缺課與補課（${W.length}）</h3>
-    <div class="scroll" style="max-height:340px;overflow-y:auto"><table class="tbl sum"><tr>${WEEK_HEAD.map(h => '<th>' + h + '</th>').join('')}</tr>${W.map(r => '<tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') || '<tr><td class="mini" colspan="9">目前沒有人請假或缺席</td></tr>'}</table></div>
-    <div class="acts"><button class="btn small" data-act="copyWeek">複製這張表</button><button class="btn ghost small" data-act="csvWeek">下載 CSV</button></div></div>`;
+    <div class="acts"><button class="btn" data-act="copyMatrix">複製「${esc(room)}」出缺席表</button><button class="btn ghost" data-act="copyWeek">複製每週缺課與補課</button></div>
+    <div class="acts"><button class="btn ghost small" data-act="openSheet">${url ? '📄 開啟我的試算表' : '📄 設定試算表連結'}</button>${url ? '<button class="link" data-act="setSheet">改連結</button>' : ''}<button class="link" data-act="csvMatrix">下載 CSV</button></div>`;
 }
 async function copyTable(rows, msg){
   const t = rows.map(r => r.map(c => String(c == null ? '' : c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
@@ -663,7 +683,9 @@ document.addEventListener('click', async ev => {
     case 'clsRoom': A.room = v; return viewAdmin();
     case 'togglePastCls': A.showPastCls = !A.showPastCls; return viewAdmin();
     case 'attend': { const x = A.cls.sessions.find(t => t.id === id); if (!x) return; A.day = x.date; A.calMonth = x.date.slice(0, 7); viewAdmin(); const el = document.querySelector('[data-sess="' + id + '"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    case 'calDay': A.day = v; A.calMonth = v.slice(0, 7); return viewAdmin();
+    case 'calDay': if (!v) return; A.day = v; A.calMonth = v.slice(0, 7); return viewAdmin();
+    case 'calToday': A.day = ''; A.calMonth = ''; return viewAdmin();
+    case 'toggleSec': A.secs[v] = !A.secs[v]; if (v === 'roster' && A.secs[v]) A.rosterOpen = true; return viewAdmin();
     case 'calMonth': A.calMonth = v; return viewAdmin();
     case 'calNext': { const t = todayStr(), cur = A.day || t, nx = A.cls.sessions.find(x => x.date > cur); if (!nx) return toast('後面沒有排課了', 1800); A.day = nx.date; A.calMonth = nx.date.slice(0, 7); return viewAdmin(); }
     case 'saveAtt': {
@@ -672,6 +694,9 @@ document.addEventListener('click', async ev => {
       try { await AD.saveAttendance(id, map); A.cls = await AD.classes(); viewAdmin(); toast('已儲存點名 ✅', 1800); }
       catch(e){ toast('儲存失敗：' + e.message, 3200); }
       return; }
+    case 'openSheet': { const u = sheetUrl(); if (u) return window.open(u, '_blank'); }
+    case 'setSheet': return modal('試算表連結', '<p class="mini">先在 Google 試算表建一份空白表，按右上「共用」複製連結，貼在下面。只存在這台電腦的瀏覽器裡。</p><input id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/..." value="' + esc(sheetUrl()) + '">', '儲存', async m => {
+      const u = m.querySelector('#shUrl').value.trim(); if (u && !/^https:\/\/docs\.google\.com\/spreadsheets\//.test(u)) throw new Error('請貼 Google 試算表的連結'); try { localStorage.setItem('op_sheet_url', u); } catch(e){} viewAdmin(); });
     case 'sumRoom': A.sumRoom = v; return viewAdmin();
     case 'copyMatrix': { const M = matrix(A.cls, A.sumRoom || A.cls.rooms[0]); return copyTable([M.head].concat(M.rows)); }
     case 'csvMatrix': { const M = matrix(A.cls, A.sumRoom || A.cls.rooms[0]); return download('出缺席總表-' + (A.sumRoom || A.cls.rooms[0]) + '.csv', csvText([M.head].concat(M.rows))); }
