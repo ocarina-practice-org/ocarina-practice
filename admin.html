@@ -139,7 +139,7 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { expMonth: '', addOpen: false, secs: {}, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { expMonth: '', addKind: 'session', addOpen: false, secs: {}, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
@@ -258,10 +258,8 @@ function adminClassView(b){
     ${A.secs.cal ? calCard(C) : ''}
     ${dayPanel(C)}
     <div class="mini" style="margin:14px 0 6px">其他功能</div>
-    ${sec('sum', '📊 出缺席總表（誰缺課、誰在哪裡補課）', summaryCard(C))}
-    ${sec('add', '＋ 新增上課時段', addHtml)}
-    ${sec('roster', '👥 學員名單', rosterCard(C))}
-    ${sec('exp', '📥 下載出席紀錄', exportCard(C))}`;
+    ${sec('add', '＋ 新增', `<select id="addKind"><option value="session" ${A.addKind !== 'roster' ? 'selected' : ''}>新增上課時段</option><option value="roster" ${A.addKind === 'roster' ? 'selected' : ''}>新增學員名單</option></select><div style="margin-top:10px">${A.addKind === 'roster' ? rosterCard(C) : addHtml}</div>`)}
+    ${sec('sum', '📊 出缺席總表與下載', summaryCard(C) + '<hr style="border:0;border-top:2px solid var(--grey);margin:14px 0">' + exportCard(C))}`;
 }
 /* 各分部每月一次的上課日（老師給的 2026–2027 日期表，都是週六） */
 const BRANCH_DAYS = [
@@ -612,6 +610,7 @@ async function copyLast(){
 
 
 document.addEventListener('change', ev => {
+  if (ev.target && ev.target.id === 'addKind'){ A.addKind = ev.target.value; if (A.addKind === 'roster') A.rosterOpen = true; return viewAdmin(); }
   if (ev.target && ev.target.id === 'expMonth'){ A.expMonth = ev.target.value; return viewAdmin(); }
   if (ev.target && ev.target.id === 'cRoom' && A.cls){
     const last = A.cls.sessions.filter(x => x.room === ev.target.value).pop();
