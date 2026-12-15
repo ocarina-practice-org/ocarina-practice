@@ -36,6 +36,7 @@ function allowed(op, col, id, user, db, old, nu, listFilter) {
     return false;
   }
   if (col === 'tasks') return isStu(user) && read;
+  if (col === 'songs') return isStu(user) && read && (op === 'list' ? !!listFilter && listFilter.published === true : !!old && old.published === true);   /* 學生只讀已發布的 */
   if (col === 'settings') return read && op === 'get';
   if (col === 'logs' || col === 'adj') {
     if (!isStu(user)) return false;

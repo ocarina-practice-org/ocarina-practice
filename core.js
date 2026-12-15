@@ -29,6 +29,7 @@ function cleanSettings(o) {
     const v = Number(o[k]), r = RANGES[k];
     s[k] = (o[k] !== undefined && o[k] !== '' && !isNaN(v) && v >= r[0] && v <= r[1]) ? v : DEFAULTS[k];
   });
+  s.clickOn = 1;   // 節拍聲固定開（後台已拿掉開關）
   return s;
 }
 function speeds(s) {

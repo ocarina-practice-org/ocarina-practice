@@ -18,8 +18,11 @@ function make(svc, who) {
       sdk.getDocs(sdk.query(sdk.collection(db, 'logs'), sdk.where('sid', '==', who.sid))),
       sdk.getDocs(sdk.query(sdk.collection(db, 'adj'), sdk.where('sid', '==', who.sid))),
       /* 每次有效練習；規則還沒發佈或讀不到時當作沒有（只會少算，不會壞掉） */
-      sdk.getDocs(sdk.query(sdk.collection(db, 'plays'), sdk.where('sid', '==', who.sid))).catch(function () { return { forEach: function () {} }; })
+      sdk.getDocs(sdk.query(sdk.collection(db, 'plays'), sdk.where('sid', '==', who.sid))).catch(function () { return { forEach: function () {} }; }),
+      /* 老師上傳的歌曲（只讀已發布的）；讀不到（規則還沒發佈等）就沿用上次的快取，內建歌曲不受影響 */
+      sdk.getDocs(sdk.query(sdk.collection(db, 'songs'), sdk.where('published', '==', true))).catch(function () { return null; })
     ]).then(function (r) {
+      if (r[5] && g.OLM_SONGDB) { var sg = []; r[5].forEach(function (d) { var x = d.data(); x.id = d.id; sg.push(x); }); g.OLM_SONGDB.saveCache(sg); }
       var tasks = [], logs = [], adjs = [];
       r[0].forEach(function (d) { var x = d.data(); x.id = d.id; tasks.push(x); });
       r[2].forEach(function (d) { var x = d.data(); logs.push({ task: x.task, day: Number(x.day), k: Number(x.k), pct: Number(x.pct) || 100 }); });

@@ -4,7 +4,7 @@ const srv = http.createServer((q, r) => {
   let u = q.url.split('?')[0]; if (u === '/') u = '/index.html';
   const f = path.join(ROOT, u); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end('no'); }
   let b = fs.readFileSync(f);
-  if (u.endsWith('.html')) b = Buffer.from(b.toString('utf8').replace('<script src="core.js"></script>', '<script src="/test/fakefb.js"></script><script src="core.js"></script>').replace('</body>', '<script>OP_FAKE_SEED_ADMIN();</script></body>'));
+  if (u.endsWith('.html')) b = Buffer.from(b.toString('utf8').replace(/<script src="core.js[^"]*"><\/script>/, m => '<script src="/test/fakefb.js"></script>' + m).replace('</body>', '<script>OP_FAKE_SEED_ADMIN();</script></body>'));
   r.writeHead(200, { 'content-type': u.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/javascript; charset=utf-8' }); r.end(b);
 });
 const get = u => new Promise((res, rej) => http.get(u, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => res(b)); }).on('error', rej));
@@ -33,7 +33,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok((await txt()).includes('Email 或密碼不對'), '老師密碼錯誤的提示');
   await set('aPw', 'teacher123'); await click('[data-act=adminLogin]');
   ok(await wait("return document.body.innerText.includes('學生總覽')"), '老師登入成功');
-  await click('[data-act=tab][data-v=settings]'); await sleep(200);
+  await click('[data-act=tab][data-v=tasks]'); await ev("document.querySelector('details').open = true"); await sleep(200);
   await set('s_tol', '60'); await set('s_speed2', '85'); await click('[data-act=saveSettings]'); await sleep(400);
   ok(await ev("return (JSON.parse(localStorage.getItem('fb_db')).settings.config||{}).tol===60"), '放寬設定寫入 Firestore');
   await set('s_tol', '5'); await click('[data-act=saveSettings]'); await sleep(300);
@@ -146,7 +146,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok((await ev("return A.data.students.length")) === 1, '刪除學生');
   ok((await ev("return Object.keys(JSON.parse(localStorage.getItem('fb_db')).logs||{}).length")) === 0, '刪除學生時一併刪除他的紀錄');
   // 老師分頁都能渲染
-  for (const tab of ['students', 'tasks', 'settings', 'logs']) { await click(`[data-act=tab][data-v=${tab}]`); await sleep(400); ok((await ev("return document.getElementById('adminBody').innerText.length")) > 10, '老師分頁 ' + tab); }
+  for (const tab of ['students', 'tasks', 'songs', 'class']) { await click(`[data-act=tab][data-v=${tab}]`); await sleep(400); ok((await ev("return document.getElementById('adminBody').innerText.length")) > 10, '老師分頁 ' + tab); }
   // 非管理者帳號不能當老師
   await ev("await AD.signOut();"); await nav('admin.html');
   await set('aEm', 'x@y.com'); await set('aPw', 'whatever'); await click('[data-act=adminLogin]'); await sleep(400);

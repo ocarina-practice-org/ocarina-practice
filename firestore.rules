@@ -9,6 +9,7 @@ rules_version = '2';
 //   gens/{key}      密碼重設的世代 { g: 數字 }；登入前要查，任何人能讀單一文件，只有管理者能寫
 //   tasks/{id}      老師的每週任務；已登入的學生能讀，只有管理者能寫
 //   pub/groups      目前有哪些分部 { groups: [...] }；登入頁的建議清單，任何人能讀，只有管理者能寫
+//   songs/{id}      老師上傳的歌曲（MusicXML 轉成簡譜字串）；學生只能讀「已發布」（published == true）的，只有管理者能寫
 //   settings/config 放寬設定；已登入者能讀，只有管理者能寫
 //   logs/{id}       每次過關一筆；id＝<學生key>_<任務id>_<第幾天>_<第幾次>，只能新增、不能改不能刪，
 //                   同一人同一任務同一天最多 5 筆（id 的最後一碼 k ≤ 5，同一個 id 只能建立一次）；學生只能讀自己的
@@ -96,6 +97,10 @@ service cloud.firestore {
     }
     match /settings/{id} {
       allow get: if signedIn();
+    }
+    // ---- 歌曲：學生只能讀已發布的（查詢要帶 where('published','==',true)）；草稿與寫入只有管理者 ----
+    match /songs/{id} {
+      allow get, list: if isStudentAcct() && resource.data.published == true;
     }
 
     // ---- 練習紀錄：只能新增自己的，欄位固定，不能改不能刪 ----

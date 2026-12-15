@@ -118,14 +118,17 @@ input,select{border:1px solid #cfc4b0;border-radius:10px;font-family:inherit}
 <body>
 <div id="app"></div>
 <datalist id="groupList"></datalist>
-<script src="core.js?v=4"></script>
-<script src="songs.js?v=10"></script>
+<script src="core.js?v=5"></script>
+<script src="songs.js?v=11"></script>
 <script src="gloria-songs.js?v=3"></script>
 <script src="pig-songs.js?v=1"></script>
+<script src="musicxml.js?v=3"></script>
+<script src="songdb.js?v=1"></script>
+<script src="song-admin.js?v=2"></script>
 <script src="firebase-config.js"></script>
 <script src="student-auth.js"></script>
 <script src="class-core.js?v=6"></script>
-<script src="admin-data.js?v=7"></script>
+<script src="admin-data.js?v=8"></script>
 <script>
 const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,12 +142,11 @@ function fillGroupList(list){
 }
 
 let SVC = null, AD = null;
-let A = { expMonth: '', addKind: 'session', addOpen: false, secs: {}, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'students', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
+let A = { expMonth: '', addKind: 'session', addOpen: false, secs: {}, rosterOpen: false, rosterMsg: '', cls: null, showPastCls: false, clsErr: '', data: null, tab: 'class', group: '', idleOnly: false, edit: null, open: null, logs: null, err: '', setErr: '', cfgErr: '' };
 
 async function api(action, d){
   d = d || {};
   switch (action){
-    case 'adminLogs': A.data = await AD.load(); return { logs: A.data.logs };
     case 'saveTask': return { id: await AD.saveTask(d.task) };
     case 'deleteTask': return await AD.deleteTask(d.id);
     case 'saveSettings': return { settings: await AD.saveSettings(d.settings) };
@@ -199,7 +201,11 @@ function viewAdminLogin(){
 
 async function loadAdmin(){
   $app.innerHTML = '<p class="sub" style="text-align:center;margin-top:80px">讀取中…</p>';
-  try { A.data = await AD.load(); fillGroupList(A.data.groups); viewAdmin(); }
+  try {
+    A.data = await AD.load(); fillGroupList(A.data.groups);
+    await OPSongAdmin.reload();      /* 讀 Firebase 的歌曲並登錄，任務表單才選得到；失敗（例如還沒發佈規則）不影響其他功能 */
+    viewAdmin();
+  }
   catch(e){ A.err = e.message; viewAdminLogin(); }
 }
 
@@ -211,15 +217,14 @@ function viewAdmin(){
     <div class="top"><h1>樂團課後練習｜老師後台</h1><div><button class="btn small" data-act="reloadAdmin">重新整理</button> <button class="btn small" data-act="adminLogout">登出</button></div></div>
     <p class="sub">今天 ${esc(D.today)}　·　本週 ${esc(shortDate(D.weekStart))} ～ ${esc(shortDate(D.weekEnd))}</p>
     <div class="tabs">
-      ${[['students','學生名單'],['tasks','指派每週任務'],['logs','練習紀錄'],['class','📅 上課點名'],['settings','⚙️ 設定']].map(t => `<button class="chip ${A.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}
+      ${[['class','📅 上課點名'],['students','學生使用紀錄'],['tasks','指派每週任務'],['songs','🎼 新增樂譜']].map(t => `<button class="chip ${A.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}
     </div>
     <div id="adminBody"></div>`;
   const b = document.getElementById('adminBody');
   if (A.tab === 'students') b.innerHTML = adminStudents();
   else if (A.tab === 'tasks') b.innerHTML = adminTasks();
-  else if (A.tab === 'settings') b.innerHTML = adminSettings();
+  else if (A.tab === 'songs') b.innerHTML = OPSongAdmin.html();
   else if (A.tab === 'class') adminClassView(b);
-  else adminLogsView(b);
 }
 
 /* ====================== 上課點名：時段、請假、補課、點名 ====================== */
@@ -230,6 +235,7 @@ function adminClassView(b){
     return;
   }
   const C = A.cls, mine = C.sessions.filter(x => !A.room || x.room === A.room);
+  if (A.secs.roster) A.rosterOpen = true;
   const up = mine.filter(x => !x.past), past = mine.filter(x => x.past).reverse();
   const tag = (kind, label, n) => `<span class="tag ${n ? kind : ''}">${label} ${n}</span>`;
   const card = x => `<div class="card">
@@ -257,8 +263,9 @@ function adminClassView(b){
     ${dayNav(C)}
     ${A.secs.cal ? calCard(C) : ''}
     ${dayPanel(C)}
-    <div class="mini" style="margin:14px 0 6px">其他功能</div>
-    ${sec('add', '＋ 新增', `<select id="addKind"><option value="session" ${A.addKind !== 'roster' ? 'selected' : ''}>新增上課時段</option><option value="roster" ${A.addKind === 'roster' ? 'selected' : ''}>新增學員名單</option></select><div style="margin-top:10px">${A.addKind === 'roster' ? rosterCard(C) : addHtml}</div>`)}
+    <div class="mini" style="margin:14px 0 6px">新增與總表</div>
+    ${sec('addSess', '＋ 新增上課日期', addHtml)}
+    ${sec('roster', '＋ 新增學生名單', rosterCard(C))}
     ${sec('sum', '📊 出缺席總表與下載', summaryCard(C) + '<hr style="border:0;border-top:2px solid var(--grey);margin:14px 0">' + exportCard(C))}`;
 }
 /* 各分部每月一次的上課日（老師給的 2026–2027 日期表，都是週六） */
@@ -387,29 +394,33 @@ function dayPanel(C){
 /* ===== 出缺席總表：每人每堂一格；下面是每週請假／缺課／補課去哪的明細 ===== */
 function shortRoom(r){ return /高雄/.test(r) ? '高雄' : /屏東/.test(r) ? '屏東' : r.replace(/分部$/, ''); }
 function mkOf(C, sid, forId){ for (const y of C.sessions){ const m = y.makeups.find(t => t.sid === sid && t.forId === forId); if (m) return y; } return null; }
+/* 補課安排的文字：「01/09 里港 09:30–11:30（已出席）」；沒約就是「還沒約補課」 */
+function makeupText(y, sid, now){
+  if (!y) return '還沒約補課';
+  return y.date.slice(5).replace('-', '/') + ' ' + shortRoom(y.room) + ' ' + y.time + (y.endTime ? '–' + y.endTime : '') + '（' + (y.atMs > now ? '還沒到' : y.att[sid] === 'present' ? '已出席' : y.att[sid] === 'absent' ? '沒來' : '未點名') + '）';
+}
+/* 每週缺課與補課：一列＝一個人的一堂缺課。欄位：日期｜星期｜教室｜姓名｜分部｜狀況（缺席／請假）｜補課安排 */
 function weekRows(C){
   const now = Date.now(), out = [];
   C.sessions.forEach(x => {
-    const base = [x.date, OPClass.weekdayOf(x.date), x.time + (x.endTime ? '–' + x.endTime : ''), x.room], onLeave = new Set(x.leaves.map(s => s.id)), past = x.atMs <= now;
-    x.roster.filter(s => !onLeave.has(s.id) && x.att[s.id] === 'absent').forEach(s => out.push(base.concat([s.name, s.group, '缺席', '', ''])));
-    x.leaves.forEach(s => {
-      const y = mkOf(C, s.id, x.id);
-      out.push(base.concat([s.name, s.group, '請假', y ? y.date.slice(5).replace('-', '/') + ' ' + shortRoom(y.room) + ' ' + y.time + (y.endTime ? '–' + y.endTime : '') : '還沒約補課', y ? (y.atMs > now ? '還沒到' : ST_LABEL[y.att[s.id]] || '未點名') : '']));
-    });
+    const base = [x.date, OPClass.weekdayOf(x.date), x.room], onLeave = new Set(x.leaves.map(s => s.id));
+    x.roster.filter(s => !onLeave.has(s.id) && x.att[s.id] === 'absent').forEach(s => out.push(base.concat([s.name, s.group, '缺席', ''])));
+    x.leaves.forEach(s => out.push(base.concat([s.name, s.group, '請假', makeupText(mkOf(C, s.id, x.id), s.id, now)])));
   });
-  return out.sort((a, b) => a[0].localeCompare(b[0]) || a[3].localeCompare(b[3], 'zh-Hant'));
+  return out.sort((a, b) => a[0].localeCompare(b[0]) || a[2].localeCompare(b[2], 'zh-Hant'));
 }
-const WEEK_HEAD = ['日期', '星期', '時間', '教室', '姓名', '分部', '狀況', '補課去哪', '補課出席'];
+const WEEK_HEAD = ['日期', '星期', '教室', '姓名', '分部', '狀況', '補課安排'];
+/* 出缺席表：一列一人、一欄一堂課；格子直接寫「出席／缺席／請假（補課…）」，最右邊是次數 */
 function matrix(C, room){
   const ss = C.sessions.filter(x => x.room === room), now = Date.now();
   if (!ss.length) return null;
-  const people = ss[0].roster, head = ['姓名'].concat(ss.map(x => x.date.slice(5).replace('-', '/')), ['出席', '缺席', '請假']);
+  const people = ss[0].roster, head = ['姓名'].concat(ss.map(x => x.date.slice(5).replace('-', '/')), ['出席幾次', '缺席幾次', '請假幾次']);
   const rows = people.map(p => {
     let a = 0, b = 0, c = 0;
     const cells = ss.map(x => {
-      if (x.leaves.some(l => l.id === p.id)){ c++; const y = mkOf(C, p.id, x.id); return '假' + (y ? '→' + shortRoom(y.room) + y.date.slice(5).replace('-', '/') + (y.atMs <= now ? (y.att[p.id] === 'present' ? '✓' : y.att[p.id] === 'absent' ? '✗' : '') : '') : ''); }
-      if (x.att[p.id] === 'present'){ a++; return '✓'; }
-      if (x.att[p.id] === 'absent'){ b++; return '✗'; }
+      if (x.leaves.some(l => l.id === p.id)){ c++; return '請假・' + makeupText(mkOf(C, p.id, x.id), p.id, now); }
+      if (x.att[p.id] === 'present'){ a++; return '出席'; }
+      if (x.att[p.id] === 'absent'){ b++; return '缺席'; }
       return '';
     });
     return [p.name].concat(cells, [a, b, c]);
@@ -442,12 +453,16 @@ function summaryCard(C){
   const rooms = C.rooms.slice(0, 3).filter(r => C.sessions.some(x => x.room === r));
   if (!rooms.length) return '<p class="mini">還沒有排課。</p>';
   const room = rooms.includes(A.sumRoom) ? A.sumRoom : rooms[0], W = weekRows(C), now = Date.now();
-  const abs = W.filter(r => r[6] === '缺席').length, lv = W.filter(r => r[6] === '請假').length, pend = W.filter(r => r[7] === '還沒約補課');
+  const abs = W.filter(r => r[5] === '缺席').length, lv = W.filter(r => r[5] === '請假').length, pend = W.filter(r => r[6] === '還沒約補課');
+  const M = matrix(C, room), n = M ? M.head.length : 0;
+  const people = M ? M.rows.map(r => ({ name: r[0], a: r[n - 3], b: r[n - 2], c: r[n - 1], pend: pend.filter(w => w[2] === room && w[3] === r[0]).length })) : [];
   const url = sheetUrl();
-  return `<p style="margin:0 0 8px"><b>缺席 ${abs} 人次　請假 ${lv} 人次　還沒約補課 ${pend.length} 人次</b></p>
-    ${pend.length ? '<div class="mini" style="margin-bottom:8px">請假但還沒約補課：<br>' + pend.slice(0, 8).map(r => esc(r[0].slice(5).replace('-', '/') + ' ' + shortRoom(r[3]) + ' ' + r[4])).join('<br>') + (pend.length > 8 ? '<br>…還有 ' + (pend.length - 8) + ' 位' : '') + '</div>' : ''}
+  return `<div class="tabs">${rooms.map(r => `<button class="chip ${r === room ? 'on' : ''}" data-act="sumRoom" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <p style="margin:0 0 8px"><b>全部教室合計：缺席 ${abs} 人次　請假 ${lv} 人次　還沒約補課 ${pend.length} 人次</b></p>
+    <div class="scroll"><table class="tbl sum"><tr><th>姓名</th><th>出席</th><th>缺席</th><th>請假</th><th>請假還沒補課</th></tr>${
+      people.map(p => `<tr><td>${esc(p.name)}</td><td class="ok">${p.a}</td><td class="${p.b ? 'no' : ''}">${p.b}</td><td>${p.c}</td><td class="${p.pend ? 'no' : ''}">${p.pend}</td></tr>`).join('') || '<tr><td colspan="5" class="mini">這間教室還沒有學員名單</td></tr>'}</table></div>
+    <p class="mini">想看每一堂課誰出席、誰請假、補課去哪，按下面「複製」貼到 Google 試算表，或下載 CSV。</p>
     ${hookCfg().url ? '<div class="state makeup" style="margin:8px 0">✅ 已連到 Google 試算表，儲存點名後會自動更新' + (A.lastSync ? '（最後同步 ' + A.lastSync + '）' : '') + '</div><div class="acts"><button class="btn" data-act="syncNow">立即同步</button></div>' : '<div class="mini">想要自動更新到 Google 試算表，按下面「設定自動同步」（只要設定一次）。也可以先用「複製」手動貼上。</div>'}
-    <div class="tabs">${rooms.map(r => `<button class="chip ${r === room ? 'on' : ''}" data-act="sumRoom" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
     <div class="acts"><button class="btn" data-act="copyMatrix">複製「${esc(room)}」出缺席表</button><button class="btn ghost" data-act="copyWeek">複製每週缺課與補課</button></div>
     <div class="acts"><button class="btn ghost small" data-act="openSheet">${url ? '📄 開啟我的試算表' : '📄 設定試算表連結'}</button>${url ? '<button class="link" data-act="setSheet">改連結</button>' : ''}<button class="link" data-act="csvMatrix">下載 CSV</button><button class="link" data-act="setHook">${hookCfg().url ? '改同步設定' : '設定自動同步'}</button></div>`;
 }
@@ -489,11 +504,13 @@ function songNotes(key, from, to){
   const song = ((window.OLM_SONGS || {}).SONGS || {})[key];
   if (!song) throw new Error('請先選歌曲');
   if (!(from >= 1 && to >= from && to <= song.bars.length)) throw new Error('小節範圍請填 1～' + song.bars.length + '，且「到」不小於「從」');
-  const notes = song.bars.slice(from - 1, to).join(' ').split(/\s+/).filter(Boolean).map(tk => {
+  let notes = song.bars.slice(from - 1, to).join(' ').split(/\s+/).filter(Boolean).map(tk => {
     const p = tk.replace(/~/g, '').split(':');
     const s = p[0] === 'b7' ? '7b' : p[0];
     return p.length > 1 ? s + ':' + p[1] : s;
   }).join(' ');
+  /* 舊的「收音音符」格式只認 1～7、高音、7b、b3、#1'；上傳的樂譜若有別的升降記號／低八度／太短的音，就留空（學生走樂譜練習，不靠這欄） */
+  try { OPC.parseNotes(notes); } catch (e) { notes = ''; }
   return { notes: notes, title: song.title + ' 第' + from + '–' + to + '小節' };
 }
 
@@ -553,7 +570,7 @@ function adminTasks(){
       ${open ? `<div class="scroll" style="margin-top:8px"><table class="tbl"><tr><th>姓名</th><th>分部</th><th>進度</th>${t.bpm ? '<th>最快通過速度</th>' : ''}</tr>${
         elig.slice().sort((a, b) => (t.progress[b.id] || 0) - (t.progress[a.id] || 0)).map(s => { const c = Math.max(0, t.progress[s.id] || 0);
           return `<tr><td>${esc(s.name)}</td><td>${esc(s.group)}</td><td class="${c === 0 ? 'idle' : ''}">${Math.min(c, t.target)} / ${t.target} ${c >= t.target ? '✅' : ''}</td>${t.bpm ? '<td>' + (t.best[s.id] ? t.best[s.id] + '%' : '—') + '</td>' : ''}</tr>`; }).join('') || '<tr><td colspan="4" class="mini">沒有符合的學生</td></tr>'}</table></div>` : ''}
-    </div>`; }).join('') : '<div class="card">還沒有任務，按上面「新增任務」開始派本週作業。</div>');
+    </div>`; }).join('') : '<div class="card">還沒有任務，按上面「新增任務」開始派本週作業。</div>') + settingsSection();
 }
 
 const PRESETS = {
@@ -571,31 +588,25 @@ const HELP = {
   dailyGoal: '學生頁的「今日目標」：每天練習幾次算達標（預設 3），只是鼓勵用的進度條',
   speed2: '', speed3: '', clickOn: '跟拍時是否播放節拍聲（建議戴耳機）'
 };
+/* 收音設定：併在「指派每週任務」最下面，預設收起來 */
+function settingsSection(){
+  return `<details class="card" style="padding:0" ${A.setOpen || A.setErr ? 'open' : ''} ontoggle="A.setOpen = this.open"><summary style="cursor:pointer;font-weight:800;font-size:1.1rem;padding:16px 18px">⚙️ 收音與練習設定（全班共用）</summary><div style="padding:0 4px 4px">${adminSettings()}</div></details>`;
+}
 function adminSettings(){
   const D = A.data, s = D.settings, R = D.ranges, L = D.labels;
   const num = k => `<div><label>${esc(L[k])}</label><input id="s_${k}" type="number" step="any" min="${R[k][0]}" max="${R[k][1]}" value="${esc(s[k])}"></div>`;
-  return `<div class="card"><h2 style="margin-top:0">收音判定寬鬆度</h2>
+  return `<div style="padding:0 14px 14px"><h2 style="margin-top:0">收音判定寬鬆度</h2>
     <p class="mini">全班（所有任務）共用。改完按「儲存」，學生下次打開頁面就會套用。</p>
     <div class="chips"><button class="chip" data-act="setPreset" data-v="loose">最寬鬆</button><button class="chip" data-act="setPreset" data-v="normal">預設（放寬）</button><button class="chip" data-act="setPreset" data-v="strict">較嚴格</button></div>
     <div class="row2">${num('tol')}${num('holdMs')}</div><p class="mini">${esc(HELP.tol)}<br>${esc(HELP.holdMs)}</p>
     <div class="row2">${num('missPct')}${num('freeSec')}</div><p class="mini">${esc(HELP.missPct)}<br>${esc(HELP.freeSec)}</p>
     <div class="row2">${num('timingBeats')}${num('coverage')}</div><p class="mini">${esc(HELP.timingBeats)}<br>${esc(HELP.coverage)}</p>
-    <h2>樂曲速度三個階段</h2>
+    <h2>樂曲速度三進度（原速的 %）</h2>
     <div class="row3">${num('speed1')}${num('speed2')}${num('speed3')}</div><p class="mini">${esc(HELP.speed1)}</p>
-    <h2>學生頁鼓勵設定</h2>
+    <h2>每日練習目標（次）</h2>
     <div class="row2">${num('dailyGoal')}<div></div></div><p class="mini">${esc(HELP.dailyGoal)}</p>
-    <label>${esc(L.clickOn)}</label><select id="s_clickOn"><option value="1" ${s.clickOn ? 'selected' : ''}>開</option><option value="0" ${!s.clickOn ? 'selected' : ''}>關</option></select>
     ${A.setErr ? '<div class="err">' + esc(A.setErr) + '</div>' : ''}
     <div style="margin-top:14px"><button class="btn green big" data-act="saveSettings">儲存設定</button></div></div>`;
-}
-
-async function adminLogsView(b){
-  b.innerHTML = '<div class="card">讀取中…</div>';
-  try {
-    if (!A.logs) A.logs = (await api('adminLogs', { token: A.token })).logs;
-    b.innerHTML = `<div class="card scroll" style="padding:8px"><table class="tbl"><tr><th>時間</th><th>學生</th><th>任務</th><th></th></tr>${
-      A.logs.map(l => `<tr><td>${esc(l.time.slice(5, 16))}</td><td>${esc(l.student)}</td><td>${esc(l.task)}</td><td>${l.delta > 0 ? '過關' + (l.pct !== 100 ? '（' + l.pct + '%）' : '') : '<span class="idle">退回</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="mini">還沒有紀錄</td></tr>'}</table></div><p class="mini">顯示最近 200 筆；完整紀錄在 Firebase 控制台的 Firestore（logs）。</p>`;
-  } catch(e){ b.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
 }
 
 function stuMenu(id){
@@ -631,7 +642,7 @@ async function copyLast(){
 
 
 document.addEventListener('change', ev => {
-  if (ev.target && ev.target.id === 'addKind'){ A.addKind = ev.target.value; if (A.addKind === 'roster') A.rosterOpen = true; return viewAdmin(); }
+  if (window.OPSongAdmin && OPSongAdmin.change(ev)) return;
   if (ev.target && ev.target.id === 'expMonth'){ A.expMonth = ev.target.value; return viewAdmin(); }
   if (ev.target && ev.target.id === 'cRoom' && A.cls){
     const last = A.cls.sessions.filter(x => x.room === ev.target.value).pop();
@@ -654,6 +665,7 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
+  if (/^sg[A-Z]/.test(act)) return OPSongAdmin.click(act, el);
   switch (act){
     case 'adminLogin': {
       A.err = '';
@@ -661,8 +673,8 @@ document.addEventListener('click', async ev => {
       catch(e){ A.err = e.message; viewAdminLogin(); }
       return; }
     case 'adminLogout': try { await AD.signOut(); } catch(e){} A.data = null; A.err = ''; return viewAdminLogin();
-    case 'reloadAdmin': A.logs = null; A.cls = null; A.clsErr = ''; return loadAdmin();
-    case 'tab': A.tab = v; A.err = ''; A.setErr = ''; if (v === 'logs') A.logs = null; if (v === 'class') { A.cls = null; A.clsErr = ''; } return viewAdmin();
+    case 'reloadAdmin': A.cls = null; A.clsErr = ''; return loadAdmin();
+    case 'tab': A.tab = v; A.err = ''; A.setErr = ''; if (v === 'class') { A.cls = null; A.clsErr = ''; } return viewAdmin();
     case 'filterGroup': A.group = v; return viewAdmin();
     case 'toggleIdle': A.idleOnly = !A.idleOnly; return viewAdmin();
     case 'renameGroup':
@@ -781,6 +793,7 @@ document.addEventListener('click', async ev => {
     case 'saveSettings': {
       const out = {};
       Object.keys(A.data.ranges).forEach(k => { const e = document.getElementById('s_' + k); if (e) out[k] = e.value; });
+      out.clickOn = 1;   /* 節拍聲固定開（後台不再提供開關） */
       try { const j = await api('saveSettings', { token: A.token, settings: out }); A.data.settings = j.settings; A.setErr = ''; toast('已儲存 ✅', 1500); viewAdmin(); }
       catch(e){ A.setErr = e.message; viewAdmin(); }
       return; }
@@ -788,6 +801,7 @@ document.addEventListener('click', async ev => {
 });
 
 async function start(){
+  OPSongAdmin.init({ A: () => A, esc, rerender: () => viewAdmin(), AD: () => AD, toast, modal });
   try { SVC = await OPStudent.connect('admin'); AD = OPAdmin.make(SVC); }
   catch(e){ A.cfgErr = e.code === 'config' ? (e.message || '還沒有設定 Firebase') : '連不上 Firebase，請檢查網路'; return viewAdminLogin(); }
   let u = null;

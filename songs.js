@@ -24,13 +24,13 @@ function rep(s,n){return Array(n).fill(s);}
 const SONGS={};
 /* 取小節範圍 → {bars:[{no,beats,notes:[…]}], notes（顯示用）, events（判分用，延音線合併）, totalBeats} */
 function build(songId,from,to){
-  const sg=SONGS[songId];const beatsPerBar=sg.ts[0];
+  const sg=SONGS[songId];const beatsPerBar=sg.barBeats||sg.ts[0];   /* barBeats：每小節幾個四分音符（6/8＝3）；沒寫就用拍號分子 */
   from=Math.max(1,Math.min(from|0,sg.bars.length));to=Math.max(from,Math.min(to|0,sg.bars.length));
   const bars=[],notes=[];let beat=0;
   for(let b=from;b<=to;b++){
     const toks=sg.bars[b-1].split(/\s+/).filter(Boolean).map(parseTok);
     const sum=toks.reduce((a,t)=>a+t.dur,0);
-    if(Math.abs(sum-beatsPerBar)>1e-9)throw new Error(sg.title+' 第 '+b+' 小節拍數 '+sum+'，應為 '+beatsPerBar);
+    if(Math.abs(sum-beatsPerBar)>1e-3)throw new Error(sg.title+' 第 '+b+' 小節拍數 '+sum+'，應為 '+beatsPerBar);
     const bar={no:b,beats:beatsPerBar,notes:[]};let inBar=0;
     toks.forEach(t=>{const n=Object.assign({i:notes.length,bar:b,barIdx:bars.length,beat,beatInBar:inBar},t);
       notes.push(n);bar.notes.push(n);beat+=t.dur;inBar+=t.dur;});

@@ -200,6 +200,27 @@ function make(svc) {
     },
     deleteTask: function (id) { return wrap(sdk.deleteDoc(sdk.doc(db, 'tasks', id))); },
 
+    /* ---- 歌曲（songs 集合；MusicXML 上傳後存這裡，格式見 songdb.js）---- */
+    listSongs: function () { return wrap(all('songs')); },
+    saveSong: function (d) {
+      var title = String(d.title || '').replace(/\s+/g, ' ').trim();
+      if (!title || title.length > 40) return Promise.reject(E('請輸入歌名（40 字內）'));
+      if (!Array.isArray(d.bars) || !d.bars.length || d.bars.length > 400) return Promise.reject(E('小節數要在 1～400 之間'));
+      var bad = g.OLM_SONGDB ? g.OLM_SONGDB.check(d) : '';
+      if (bad) return Promise.reject(E('樂譜有問題：' + bad));
+      var levels = (d.levels || []).map(function (l) { return { name: String(l.name || '').slice(0, 30), from: Number(l.from) | 0, to: Number(l.to) | 0 }; });
+      for (var i = 0; i < levels.length; i++) {
+        var l = levels[i]; if (!(l.from >= 1 && l.to >= l.from && l.to <= d.bars.length && l.to - l.from + 1 <= 20)) return Promise.reject(E('第 ' + (i + 1) + ' 關的小節範圍不對（最多 20 小節）'));
+      }
+      var id = d.id || rid('s');
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return Promise.reject(E('歌曲代號只能用英數字'));
+      var doc = { title: title, tsNum: Number(d.tsNum) || 4, tsDen: Number(d.tsDen) || 4, barBeats: Number(d.barBeats) || Number(d.tsNum) || 4, tempo: Math.round(Number(d.tempo)) || 100, bars: d.bars.map(String), levels: levels,
+        published: d.published !== false, source: String(d.source || ''), part: String(d.part || '').slice(0, 80), fileName: String(d.fileName || '').slice(0, 120), created: d.created || nowIso(), updated: nowIso() };
+      return wrap(sdk.setDoc(sdk.doc(db, 'songs', id), doc)).then(function () { return id; });
+    },
+    deleteSong: function (id) { return wrap(sdk.deleteDoc(sdk.doc(db, 'songs', id))); },
+    setSongPublished: function (id, on) { return wrap(sdk.updateDoc(sdk.doc(db, 'songs', id), { published: !!on, updated: nowIso() })); },
+
     saveSettings: function (o) {
       var out = {};
       Object.keys(OPC.DEFAULTS).forEach(function (k) {
