@@ -399,7 +399,7 @@ function makeupText(y, sid, now){
   if (!y) return '還沒約補課';
   return y.date.slice(5).replace('-', '/') + ' ' + shortRoom(y.room) + ' ' + y.time + (y.endTime ? '–' + y.endTime : '') + '（' + (y.atMs > now ? '還沒到' : y.att[sid] === 'present' ? '已出席' : y.att[sid] === 'absent' ? '沒來' : '未點名') + '）';
 }
-/* 每週缺課與補課：一列＝一個人的一堂缺課。欄位：日期｜星期｜教室｜姓名｜分部｜狀況（缺席／請假）｜補課安排 */
+/* 缺課與補課明細（畫面上的統計用）：一列＝一個人的一堂缺課 */
 function weekRows(C){
   const now = Date.now(), out = [];
   C.sessions.forEach(x => {
@@ -409,21 +409,21 @@ function weekRows(C){
   });
   return out.sort((a, b) => a[0].localeCompare(b[0]) || a[2].localeCompare(b[2], 'zh-Hant'));
 }
-const WEEK_HEAD = ['日期', '星期', '教室', '姓名', '分部', '狀況', '補課安排'];
-/* 出缺席表：一列一人、一欄一堂課；格子直接寫「出席／缺席／請假（補課…）」，最右邊是次數 */
+/* 出缺席與補課表（合併成一張）：一列一人、一欄一堂課；格子只寫「出席／缺席／請假」，
+   最右邊「補課安排」把這個人所有請假的補課去向寫在同一格（用「；」隔開，不換行）。 */
 function matrix(C, room){
   const ss = C.sessions.filter(x => x.room === room), now = Date.now();
   if (!ss.length) return null;
-  const people = ss[0].roster, head = ['姓名'].concat(ss.map(x => x.date.slice(5).replace('-', '/')), ['出席幾次', '缺席幾次', '請假幾次']);
+  const people = ss[0].roster, head = ['姓名'].concat(ss.map(x => x.date.slice(5).replace('-', '/')), ['出席幾次', '缺席幾次', '請假幾次', '補課安排']);
   const rows = people.map(p => {
-    let a = 0, b = 0, c = 0;
+    let a = 0, b = 0, c = 0; const mk = [];
     const cells = ss.map(x => {
-      if (x.leaves.some(l => l.id === p.id)){ c++; return '請假・' + makeupText(mkOf(C, p.id, x.id), p.id, now); }
+      if (x.leaves.some(l => l.id === p.id)){ c++; mk.push(x.date.slice(5).replace('-', '/') + '請假→' + makeupText(mkOf(C, p.id, x.id), p.id, now)); return '請假'; }
       if (x.att[p.id] === 'present'){ a++; return '出席'; }
       if (x.att[p.id] === 'absent'){ b++; return '缺席'; }
       return '';
     });
-    return [p.name].concat(cells, [a, b, c]);
+    return [p.name].concat(cells, [a, b, c, mk.join('；')]);
   });
   return { head, rows };
 }
@@ -433,7 +433,6 @@ async function syncSheet(silent){
   const h = hookCfg(); if (!h.url || !A.cls) return false;
   try {
     const tabs = A.cls.rooms.slice(0, 3).filter(r => A.cls.sessions.some(x => x.room === r)).map(r => { const M = matrix(A.cls, r); return { name: r, rows: pad([M.head].concat(M.rows)) }; });
-    tabs.push({ name: '每週缺課與補課', rows: pad([WEEK_HEAD].concat(weekRows(A.cls))) });
     tabs.push({ name: '更新時間', rows: [['最後更新', new Date().toLocaleString('zh-TW', { hour12: false })]] });
     await fetch(h.url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: h.token, tabs }) });
     A.lastSync = new Date().toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
@@ -455,15 +454,15 @@ function summaryCard(C){
   const room = rooms.includes(A.sumRoom) ? A.sumRoom : rooms[0], W = weekRows(C), now = Date.now();
   const abs = W.filter(r => r[5] === '缺席').length, lv = W.filter(r => r[5] === '請假').length, pend = W.filter(r => r[6] === '還沒約補課');
   const M = matrix(C, room), n = M ? M.head.length : 0;
-  const people = M ? M.rows.map(r => ({ name: r[0], a: r[n - 3], b: r[n - 2], c: r[n - 1], pend: pend.filter(w => w[2] === room && w[3] === r[0]).length })) : [];
+  const people = M ? M.rows.map(r => ({ name: r[0], a: r[n - 4], b: r[n - 3], c: r[n - 2], pend: pend.filter(w => w[2] === room && w[3] === r[0]).length })) : [];
   const url = sheetUrl();
   return `<div class="tabs">${rooms.map(r => `<button class="chip ${r === room ? 'on' : ''}" data-act="sumRoom" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
     <p style="margin:0 0 8px"><b>全部教室合計：缺席 ${abs} 人次　請假 ${lv} 人次　還沒約補課 ${pend.length} 人次</b></p>
     <div class="scroll"><table class="tbl sum"><tr><th>姓名</th><th>出席</th><th>缺席</th><th>請假</th><th>請假還沒補課</th></tr>${
       people.map(p => `<tr><td>${esc(p.name)}</td><td class="ok">${p.a}</td><td class="${p.b ? 'no' : ''}">${p.b}</td><td>${p.c}</td><td class="${p.pend ? 'no' : ''}">${p.pend}</td></tr>`).join('') || '<tr><td colspan="5" class="mini">這間教室還沒有學員名單</td></tr>'}</table></div>
-    <p class="mini">想看每一堂課誰出席、誰請假、補課去哪，按下面「複製」貼到 Google 試算表，或下載 CSV。</p>
+    <p class="mini">想看每一堂課誰出席、誰請假、補課去哪，按下面「複製」貼到 Google 試算表，或下載 CSV（一人一列，補課去向寫在最右邊）。</p>
     ${hookCfg().url ? '<div class="state makeup" style="margin:8px 0">✅ 已連到 Google 試算表，儲存點名後會自動更新' + (A.lastSync ? '（最後同步 ' + A.lastSync + '）' : '') + '</div><div class="acts"><button class="btn" data-act="syncNow">立即同步</button></div>' : '<div class="mini">想要自動更新到 Google 試算表，按下面「設定自動同步」（只要設定一次）。也可以先用「複製」手動貼上。</div>'}
-    <div class="acts"><button class="btn" data-act="copyMatrix">複製「${esc(room)}」出缺席表</button><button class="btn ghost" data-act="copyWeek">複製每週缺課與補課</button></div>
+    <div class="acts"><button class="btn" data-act="copyMatrix">複製「${esc(room)}」出缺席與補課表</button></div>
     <div class="acts"><button class="btn ghost small" data-act="openSheet">${url ? '📄 開啟我的試算表' : '📄 設定試算表連結'}</button>${url ? '<button class="link" data-act="setSheet">改連結</button>' : ''}<button class="link" data-act="csvMatrix">下載 CSV</button><button class="link" data-act="setHook">${hookCfg().url ? '改同步設定' : '設定自動同步'}</button></div>`;
 }
 async function copyTable(rows, msg){
@@ -738,8 +737,6 @@ document.addEventListener('click', async ev => {
     case 'sumRoom': A.sumRoom = v; return viewAdmin();
     case 'copyMatrix': { const M = matrix(A.cls, A.sumRoom || A.cls.rooms[0]); return copyTable([M.head].concat(M.rows)); }
     case 'csvMatrix': { const M = matrix(A.cls, A.sumRoom || A.cls.rooms[0]); return download('出缺席總表-' + (A.sumRoom || A.cls.rooms[0]) + '.csv', csvText([M.head].concat(M.rows))); }
-    case 'copyWeek': return copyTable([WEEK_HEAD].concat(weekRows(A.cls)));
-    case 'csvWeek': return download('每週缺課與補課.csv', csvText([WEEK_HEAD].concat(weekRows(A.cls))));
     case 'addSession': {
       try {
         const g = i => document.getElementById(i).value, n = Math.max(1, Number(g('cRep')) || 1), d0 = g('cDate');
