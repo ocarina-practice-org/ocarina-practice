@@ -73,10 +73,10 @@ label{display:block;font-weight:700;margin:12px 0 4px}
 .hero .stats{margin-top:10px}
 .trophies{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tro{border:3px solid var(--grey);border-radius:16px;padding:8px 4px;text-align:center;background:#fff}
-.tro .ic{font-size:1.5rem;line-height:1.1}
-.tro .medal{font-size:1.2rem;line-height:1.2}
+.tro .badge{display:block;width:100%;max-width:96px;margin:0 auto}
 .tro .tn{font-weight:900;font-size:.95rem}
-.tro.t0 .ic{filter:grayscale(1);opacity:.35}
+.tro .hole{fill:var(--face)}
+.tro .line{fill:none;stroke:var(--face);stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
 .tro.t1{border-color:#cd7f32}.tro.t2{border-color:#a9b2c0}.tro.t3{border-color:#e8b923;background:#fffbea}
 .celeb{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#fcf3dd;border:3px solid var(--ink);border-radius:22px;box-shadow:4px 4px 0 var(--ink);padding:8px 20px 8px 10px;display:flex;gap:10px;align-items:center;z-index:80;animation:pop .25s ease-out;width:max-content;max-width:92vw}
 .celeb .mas{width:78px}
@@ -300,11 +300,39 @@ function heroHtml(m){
   </div>`;
 }
 /* 獎杯櫃：每一類三階（銅、銀、金）；沒拿到的顯示成灰色，並寫出距離下一階還差多少 */
-const MEDAL = ['', '🥉', '🥈', '🥇'], TIERN = OPC.TIER_NAMES;
+const TIERN = OPC.TIER_NAMES;
+/* 徽章用 SVG 畫：階級靠外形分（銅＝圓章、銀＝圓章加緞帶、金＝星芒），未解鎖＝灰色剪影加進度環 */
+const TRO_ART = {
+  practice: '<g transform="rotate(-14 50 50)"><rect x="60" y="30" width="11" height="17" rx="5" transform="rotate(32 65 38)"/><ellipse cx="48" cy="53" rx="24" ry="15"/><g class="hole"><circle cx="38" cy="56" r="3.2"/><circle cx="48" cy="52" r="3.2"/><circle cx="58" cy="49" r="3.2"/></g></g>',
+  streak: '<path d="M52 24C55 37 71 43 71 59C71 71 62 78 50 78C38 78 29 70 29 59C29 50 34 45 38 41C39 48 42 51 45 52C42 40 45 30 52 24Z"/><path class="hole" d="M51 55C57 61 60 64 60 69C60 74 55 76 50 76C45 76 41 73 41 68C41 63 47 61 51 55Z"/>',
+  perfect: '<path stroke-linejoin="round" d="M50 25L58 42L76 44L62 56L66 74L50 65L34 74L38 56L24 44L42 42Z"/>',
+  tasks: '<rect x="31" y="29" width="38" height="47" rx="6"/><rect x="41" y="24" width="18" height="10" rx="4"/><path class="line" d="M38 46l4 4 7-8M38 62l4 4 7-8M54 48h8M54 64h8"/>',
+  week: '<rect x="27" y="32" width="46" height="42" rx="7"/><rect x="36" y="25" width="6" height="13" rx="3"/><rect x="58" y="25" width="6" height="13" rx="3"/><path class="line" d="M32 45h36M38 60l8 8 16-16"/>'
+};
+const TRO_SKIN = [
+  { face: '#e9eaee', ink: '#a7abb5' },
+  { rim: '#a8602f', face: '#f3c49c', ink: '#7a3f18' },
+  { rim: '#8793a6', face: '#eef2f7', ink: '#4a5670', rib: ['#5aa0e6', '#2f6fb8'] },
+  { rim: '#e8a91d', face: '#ffe28c', ink: '#8a5600', rib: ['#e8674f', '#b8432f'] }
+];
+function badgeSvg(t){
+  const k = TRO_SKIN[t.tier], art = TRO_ART[t.id] || TRO_ART.perfect;
+  let back = '', front = '';
+  if (k.rib) back += `<path fill="${k.rib[0]}" d="M30 70L20 108L34 100L45 111L52 76Z"/><path fill="${k.rib[1]}" d="M70 70L80 108L66 100L55 111L48 76Z"/>`;
+  if (t.tier === 3) back += `<g fill="${k.rim}"><rect x="11" y="11" width="78" height="78" rx="14"/><rect x="11" y="11" width="78" height="78" rx="14" transform="rotate(45 50 50)"/></g>`;
+  if (t.tier) back += `<circle cx="50" cy="50" r="44" fill="${k.rim}"/><circle cx="50" cy="50" r="36" fill="${k.face}"/>`;
+  else {
+    const c = 2 * Math.PI * 43, part = t.next ? Math.max(0, Math.min(1, t.value / t.next)) : 0;
+    back += `<circle cx="50" cy="50" r="36" fill="${k.face}"/><circle cx="50" cy="50" r="43" fill="none" stroke="#dcdee4" stroke-width="7"/>`;
+    if (part) front += `<circle cx="50" cy="50" r="43" fill="none" stroke="#ef9f27" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * part).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>`;
+  }
+  const label = t.name + (t.tier ? '（' + TIERN[t.tier - 1] + '）' : '（尚未獲得）');
+  return `<svg class="badge" viewBox="0 0 100 112" role="img" aria-label="${esc(label)}">${back}<g style="--face:${k.face}" fill="${k.ink}">${art}</g>${front}</svg>`;
+}
 function trophyHtml(m){
   const items = (m.trophies || []).map(t => {
     const prog = t.next ? `${t.value} / ${t.next} ${t.unit}` : '已達最高階';
-    return `<div class="tro t${t.tier}"><div class="ic">${t.icon}</div><div class="medal">${t.tier ? MEDAL[t.tier] : '🔒'}</div>
+    return `<div class="tro t${t.tier}">${badgeSvg(t)}
       <div class="tn">${esc(t.name)}</div><div class="mini">${esc(prog)}</div></div>`;
   }).join('');
   return `<h2>🏆 獎杯</h2><div class="card"><div class="trophies">${items}</div></div>`;
